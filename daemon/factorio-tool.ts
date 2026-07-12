@@ -1,13 +1,16 @@
 // CLI for Factorio world tools — the agent's interface to the game.
 //
 //   ./factorio-tool <tool> '<json-args>'   args as a JSON literal
-//   ./factorio-tool <tool> -               args from stdin (pipe generated layouts)
+//   ./factorio-tool <tool> -f <file> [--dry]  args from a (state) file — the
+//                                           canonical way to place layouts
+//   ./factorio-tool <tool> -               args from stdin
 //   ./factorio-tool <tool>                 no args ({})
 //   ./factorio-tool --help
 //
 // Prints the tool's JSON result to stdout (exit 0), errors to stderr (exit 1).
 // Connects to the local dev server over RCON (RCON_HOST/RCON_PORT/RCON_PASS).
 
+import { readFileSync, writeFileSync } from "node:fs";
 import { Rcon, luaString } from "./rcon.ts";
 
 const HOST = process.env.RCON_HOST ?? "127.0.0.1";
@@ -16,7 +19,13 @@ const PASS = process.env.RCON_PASS ?? "caludeagent";
 
 const HELP = `factorio-tool — query and modify the running Factorio world (JSON in, JSON out)
 
-usage: ./factorio-tool <tool> ['<json-args>' | -]        ('-' reads args from stdin)
+usage: ./factorio-tool <tool> ['<json-args>' | -f <file> [--dry] | -] [-o <file>]
+       -f reads args from a JSON file (extra keys are ignored, so a state/
+       file with metadata + a "ghosts" array is directly placeable);
+       --dry with -f forces dry_run:true; '-' reads args from stdin.
+       -o writes the FULL result to a file (relative or /tmp) and prints only
+       a one-line summary — use it to extract big scans into state/ without
+       flooding your context
 
 tools:
   get_player      {}                                    player name, position, surface, force
@@ -49,7 +58,11 @@ tools:
                                                         building, "b" belt, "i" inserter, "p"
                                                         pole, "g" ghost, "T" tree, "R" rock.
                                                         THE way to find free space for layouts
-  trace_entity    {x,y}                                 a machine/chest/drill's material links:
+  trace_entity    {x,y}                                 a machine/chest/drill's material links
+                                                        AND its fluid_ports: per port the fluid
+                                                        (from contents or recipe filter), flow
+                                                        ("input"/"output"), exact connection
+                                                        tiles, and fluid segment id.
                                                         which inserters feed it and from where,
                                                         which take from it and to where, drill
                                                         drop target, fluid connections, plus
@@ -58,28 +71,62 @@ tools:
                                                         ordered path, per-lane contents, and
                                                         what feeds it / what it feeds (empty
                                                         downstream = dead end)
-  mark_deconstruction {x,y,radius,names?|types?,        mark real entities for removal (bots or
-                   cancel?}                             the player execute; items preserved);
-                                                        filter required; cancel:true unmarks
-  mark_upgrade    {x,y,radius,map:{"from":"to"},       mark real entities for in-place upgrade/
-                   direction?,cancel?}                  replacement (upgrade planner: bots or the
-                                                        player execute). Same footprint + research
-                                                        required. Same-name map + direction =
-                                                        a ROTATION mark, e.g. map {"inserter":
-                                                        "inserter"}, direction "east".
+  mark_deconstruction {x,y,radius,names?|types?,        mark NATURAL CLUTTER for removal: trees,
+                   cancel?}                             rocks, dropped items ONLY — factory
+                                                        entities are refused (marking disables
+                                                        them; their removal is the player's
+                                                        call — annotate instead, or mark_upgrade
+                                                        for swaps). cancel:true unmarks anything
+  check_train_stop {x,y,stock?}                         will a train actually work at this stop
+                                                        (or stop ghost)? Projects the parked
+                                                        train (stock = total cars, default 4)
+                                                        and reports per slot: rails_ok (does the
+                                                        track fit the train), load/unload
+                                                        inserters that can reach the wagon, and
+                                                        pumps with connected=false + problem when
+                                                        not flush against the track. RUN THIS
+                                                        after planning any station
+  mark_upgrade    {x,y,radius,map:{"from":"to"},       mark real entities for in-place TIER
+                   cancel?}                             upgrade (bots/player execute). Same
+                                                        footprint + research required. CANNOT
+                                                        rotate — to rotate real entities,
+                                                        annotate them for the player; ghosts:
+                                                        edit direction in the file + re-apply.
                                                         cancel:true unmarks
-  annotate        {notes:[{x,y,text?,radius?,scale?,    point at things in the world: highlight
+  annotate        -f state/annotations/<name>.json      FILE-BASED (preferred): the file is the
+                                                        declarative source of its marker group —
+                                                        applying it REPLACES the group (edit the
+                                                        file + re-apply to add/remove/move
+                                                        markers; empty notes array = clear).
+                                                        Group name = file basename.
+  annotate        {notes:[{x,y,text?,radius?,scale?,    inline (additive, scoped to your chat):
                    map_pin?,ttl_sec?}]}                 ring + floating label (default 5 min;
                                                         scale 0.5-3 sets label size, default 0.9;
                                                         ring radius default 0.8),
                                                         optional map pin. USE THIS whenever the
                                                         player must do something by hand —
                                                         never hand them bare coordinates
-  clear_annotations {}                                  remove all agent highlights and pins
-  find_resources  {x,y,radius}                          resource patches: tiles, amount, bounding
-                                                        box AND density (0-1) — a low density
-                                                        means the box is sparse, map before siting
-  place_ghosts    {ghosts:[{name,x,y,direction?,        place ghost build plans (max 1000/call);
+  list_annotations {}                                   audit live marker groups: owner ->
+                                                        {objects, pins}. Rings/labels expire by
+                                                        ttl; PINS NEVER EXPIRE — clean finished
+                                                        groups explicitly
+  clear_annotations {owner?|all?}                       remove YOUR chat's highlights and pins
+                                                        (scoped automatically); {"all":true}
+                                                        wipes every chat's — only when the
+                                                        player asks for it
+  find_resources  {x?,y?,radius?}                       WITHOUT x/y: map-wide overview of every
+                                                        charted resource patch (center, tiles,
+                                                        amount, bounds; largest first) — use to
+                                                        discover distant fields. WITH x/y/radius:
+                                                        local detail incl. density (0-1; low =
+                                                        sparse box, map before siting drills)
+  place_ghosts    -f state/<construction>.json          FILE REQUIRED and DECLARATIVE: applying
+                   [--dry]                              converges world ghosts to the file —
+                                                        deleted entries are REMOVED (listed in
+                                                        result; --dry shows would_remove first;
+                                                        empty ghosts = undeploy). File =
+                                                        {"as_of_tick":N, metadata..., "ghosts":
+                                                        [{name,x,y,direction?,               (max 1000/call);
                            recipe?,type?,                fails per-ghost on collision, bad
                            allow_overlap?}],             direction or unresearched tech (see
                    dry_run?, allow_overlap?}             .failed[].reason). dry_run:true validates
@@ -87,6 +134,9 @@ tools:
                                                         between ghosts of the same batch). Every
                                                         mining drill reports drills:[{x,y,
                                                         ore_tiles}] — under ~4 is a bad site.
+                                                        locomotives accept "schedule":[{station,
+                                                        wait?}] — applied to the train when the
+                                                        ghost is built (see skill for wait forms);
                                                         recipe presets crafting machines; type is
                                                         for underground belts: "input"|"output";
                                                         allow_overlap skips the collision check
@@ -94,7 +144,12 @@ tools:
                                                         direction: belts=travel, inserters=
                                                         PICKUP side (drop is opposite),
                                                         drills=output side
-  remove_ghosts   {x,y,radius}                          remove own-force ghosts (radius<=256)
+  remove_ghosts   -f <layout file>  OR                  UNDEPLOY: with -f (or ghosts:[...]) it
+                  {x,y,radius,names?|types?}            removes exactly the listed ghosts — the
+                                                        inverse of place_ghosts, same file.
+                                                        Area mode REQUIRES names/types (ghost
+                                                        prototypes); unfiltered wipes are
+                                                        disabled (they ate unrelated plans)
   get_recipes     {names:["iron-gear-wheel",...]}       ingredients, products, energy,
                                                         enabled (= researched)
 
@@ -111,8 +166,42 @@ if (!tool || tool === "--help" || tool === "-h") {
   process.exit(tool ? 0 : 1);
 }
 
+// -o <file>: divert the full result to a file, print a summary line
+let outFile: string | null = null;
+const oIdx = process.argv.indexOf("-o");
+if (oIdx !== -1) {
+  outFile = process.argv[oIdx + 1] ?? null;
+  if (!outFile) {
+    console.error("-o requires a file path");
+    process.exit(1);
+  }
+  if ((outFile.startsWith("/") && !outFile.startsWith("/tmp/")) || outFile.includes("..") || outFile.startsWith("~")) {
+    console.error("-o only writes to relative (workspace) paths or /tmp");
+    process.exit(1);
+  }
+  process.argv.splice(oIdx, 2);
+}
+
 let rawArgs = process.argv[3] ?? "{}";
-if (rawArgs === "-") rawArgs = await new Response(Bun.stdin.stream()).text();
+let forceDry = false;
+let annotateFile: string | null = null;
+if (rawArgs === "-f" || rawArgs === "--file") {
+  const file = process.argv[4];
+  if (!file) {
+    console.error("-f requires a file path");
+    process.exit(1);
+  }
+  try {
+    rawArgs = readFileSync(file, "utf8");
+  } catch (err) {
+    console.error(`cannot read ${file}: ${err}`);
+    process.exit(1);
+  }
+  annotateFile = file;
+  forceDry = process.argv.includes("--dry");
+} else if (rawArgs === "-") {
+  rawArgs = await new Response(Bun.stdin.stream()).text();
+}
 
 let args: unknown;
 try {
@@ -121,6 +210,16 @@ try {
   console.error(`invalid JSON args: ${err}`);
   process.exit(1);
 }
+// Layouts are code: they live in files, get iterated with --dry, and are
+// submitted from the file — never inlined. Keeps the file the source of truth.
+if (tool === "place_ghosts" && !annotateFile) {
+  console.error(
+    "place_ghosts takes a file, not inline JSON. Iterate on state/<construction>.json " +
+    "(edit -> validate with --dry -> edit) and submit it: ./factorio-tool place_ghosts -f state/<x>.json " +
+    "Re-submission is idempotent: already-placed ghosts count as already_placed, not failures.");
+  process.exit(1);
+}
+if (forceDry && args && typeof args === "object") (args as Record<string, unknown>).dry_run = true;
 
 const rcon = new Rcon();
 try {
@@ -128,6 +227,24 @@ try {
 } catch (err) {
   console.error(`cannot reach the game server over RCON at ${HOST}:${PORT}: ${err}`);
   process.exit(1);
+}
+
+// annotation ownership: markers are grouped by owner. File-based annotate is
+// DECLARATIVE — the file names the group (its basename) and applying it
+// replaces that group's markers wholesale, so files stay the source of truth.
+// Inline annotate is additive and scoped to the calling chat (CHAT_ID env,
+// exported per session by the daemon); clear_annotations clears own-chat only.
+const CHAT = process.env.CHAT_ID ?? null;
+if (args && typeof args === "object") {
+  const a = args as Record<string, unknown>;
+  if (tool === "annotate" && annotateFile) {
+    if (a.owner == null) a.owner = annotateFile.replace(/^.*\//, "").replace(/\.[^.]*$/, "");
+    a.replace = true;
+  } else if (tool === "place_ghosts" && annotateFile && a.construction == null) {
+    a.construction = annotateFile.replace(/^.*\//, "").replace(/\.[^.]*$/, "");
+  } else if ((tool === "annotate" || tool === "clear_annotations") && CHAT && a.owner == null && !a.all) {
+    a.owner = `chat-${CHAT}`;
+  }
 }
 
 const json = JSON.stringify({ name: tool, args });
@@ -139,10 +256,22 @@ if (!out) {
   console.error("empty response from game");
   process.exit(1);
 }
-console.log(out);
+let parsed: Record<string, unknown> | null = null;
 try {
-  const parsed = JSON.parse(out) as { error?: string };
-  if (parsed.error) process.exit(1);
+  parsed = JSON.parse(out) as Record<string, unknown>;
 } catch {
-  /* non-JSON output — leave exit code 0, stdout has the payload */
+  /* non-JSON output */
 }
+if (outFile) {
+  writeFileSync(outFile, out);
+  const bits: string[] = [];
+  for (const [k, v] of Object.entries(parsed ?? {})) {
+    if (Array.isArray(v)) bits.push(`${k}=[${v.length}]`);
+    else if (v !== null && typeof v === "object") bits.push(`${k}={…}`);
+    else bits.push(`${k}=${String(v).slice(0, 40)}`);
+  }
+  console.log(`wrote ${outFile} (${(out.length / 1024).toFixed(1)} KB) ${bits.join(" ").slice(0, 250)}`);
+} else {
+  console.log(out);
+}
+if (parsed?.error) process.exit(1);

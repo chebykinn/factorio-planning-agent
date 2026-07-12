@@ -512,7 +512,12 @@ local function delete_chat(chat_id)
     end
   end
   if #storage.chat_order == 0 then new_chat() end
-  -- tell the daemon to stop the session and forget its transcript mapping
+  -- tell the daemon to stop the session and forget its transcript mapping.
+  -- The tombstone survives daemon restarts: the outbox gets cleared on every
+  -- daemon reconnect, so a delete queued while the daemon was down would
+  -- otherwise be lost and the chat resurrected by history replay.
+  storage.deleted_chats = storage.deleted_chats or {}
+  storage.deleted_chats[chat_id] = true
   table.insert(storage.outbox, { type = "delete_chat", chat = chat_id })
   local fallback = storage.chat_order[1]
   for player_index, cid in pairs(storage.player_chat) do
@@ -624,6 +629,7 @@ end
 -- ---------------------------------------------------------------------------
 
 local function enqueue_input(chat, text, player_name)
+  if storage.deleted_chats then storage.deleted_chats[chat.id] = nil end
   append_item(chat, { kind = "user", text = text, player = player_name })
   table.insert(storage.outbox, { type = "input", chat = chat.id, text = text, player = player_name })
 end
@@ -730,10 +736,15 @@ local function apply_event(ev)
       chat.phase = ""
     end
     storage.outbox = {}
+    -- re-announce pending deletions (reset just wiped any queued ones)
+    for chat_id in pairs(storage.deleted_chats or {}) do
+      table.insert(storage.outbox, { type = "delete_chat", chat = chat_id })
+    end
     update_status_bars()
     return
   end
 
+  if (storage.deleted_chats or {})[tostring(ev.chat or "1")] then return end
   local chat = ensure_chat(ev.chat)
   if t == "history_start" then
     -- daemon is about to replay this chat's history from the agent transcript
@@ -857,6 +868,19 @@ local function unlocked_items(force)
   return items
 end
 
+-- world-change tracking: builds/removals/rotations — INCLUDING ghosts — mark
+-- their 16-tile cell dirty, so place_ghosts can refuse layouts computed from
+-- older state. Ghosts count because they are claims on space: another agent
+-- (or the player) sketching into your area must invalidate your layout.
+-- Multi-batch plans stay cheap: each place_ghosts result returns the new
+-- tick — use it as the next batch's as_of_tick.
+local function mark_dirty(entity)
+  if not (entity and entity.valid) then return end
+  storage.dirty_cells = storage.dirty_cells or {}
+  local key = math.floor(entity.position.x / 16) .. "|" .. math.floor(entity.position.y / 16)
+  storage.dirty_cells[key] = game.tick
+end
+
 local TOOLS = {}
 
 function TOOLS.get_player(args)
@@ -888,6 +912,15 @@ local function attach_contents(e, rec)
   pcall(function()
     local st = e.status
     if st then rec.status = STATUS_NAMES[st] or st end
+  end)
+  pcall(function()
+    local fb = e.fluidbox
+    if fb and #fb > 0 then
+      local fl = e.get_fluid_contents()
+      if next(fl) then rec.fluids = fl end
+      local ok, seg = pcall(function() return fb.get_fluid_segment_id(1) end)
+      if ok and seg then rec.fluid_segment = seg end
+    end
   end)
   pcall(function()
     local t = e.type
@@ -1036,9 +1069,13 @@ function TOOLS.get_power(args)
   return { poles = poles, networks = nn, unpowered = unpowered }
 end
 
--- mark existing entities for deconstruction (bots/player remove them; items are
--- preserved — unlike script destruction). Requires a names/types filter so a
--- careless call can't flag a whole base.
+-- mark entities for deconstruction — NATURAL CLUTTER ONLY (trees, rocks,
+-- dropped items). Factory entities are off limits: marking disables them
+-- immediately and bots tearing out live machinery disrupts production; those
+-- removals belong to the player (annotate them instead). cancel works on
+-- anything — un-marking is always safe.
+local DECON_ALLOWED = { ["tree"] = true, ["simple-entity"] = true, ["item-entity"] = true, ["fish"] = true }
+
 function TOOLS.mark_deconstruction(args)
   local player, surface, force = tool_context(args)
   if not ((args.names and #args.names > 0) or (args.types and #args.types > 0)) then
@@ -1049,7 +1086,7 @@ function TOOLS.mark_deconstruction(args)
   if args.names and #args.names > 0 then filter.name = args.names end
   if args.types and #args.types > 0 then filter.type = args.types end
   local found = surface.find_entities_filtered(filter)
-  local count = 0
+  local count, refused = 0, 0
   for _, e in pairs(found) do
     if e.valid and charted(force, surface, e.position.x, e.position.y) then
       if args.cancel then
@@ -1057,12 +1094,21 @@ function TOOLS.mark_deconstruction(args)
           e.cancel_deconstruction(force, player)
           count = count + 1
         end
+      elseif not DECON_ALLOWED[e.type] then
+        refused = refused + 1
       elseif not e.to_be_deconstructed() and e.order_deconstruction(force, player) then
         count = count + 1
       end
     end
   end
-  return { [args.cancel and "cancelled" or "marked"] = count }
+  local res = { [args.cancel and "cancelled" or "marked"] = count }
+  if refused > 0 then
+    res.refused = refused
+    res.note = "refused " .. refused .. " factory entities: you may only mark trees/rocks/dropped items. "
+      .. "Removing factory pieces is the player's call — annotate them (numbered ring + label) and explain in chat; "
+      .. "for in-place swaps use mark_upgrade instead."
+  end
+  return res
 end
 
 -- throughput numbers: entity speeds, recipe times, and machine+recipe rates —
@@ -1348,8 +1394,33 @@ function TOOLS.trace_entity(args)
   pcall(function()
     local fb = target.fluidbox
     if fb and #fb > 0 then
-      local seen, conns = {}, {}
+      local seen, conns, ports = {}, {}, {}
       for i = 1, #fb do
+        local port = { box = i }
+        local c = fb[i]
+        if c then
+          port.fluid = c.name
+          port.amount = math.floor(c.amount * 10) / 10
+        else
+          local okf, filt = pcall(function() return fb.get_filter(i) end)
+          if okf and filt then port.fluid = filt.name end
+        end
+        pcall(function()
+          local oks, seg = pcall(function() return fb.get_fluid_segment_id(i) end)
+          if oks and seg then port.segment = seg end
+        end)
+        pcall(function()
+          local pcs = fb.get_pipe_connections(i)
+          local at = {}
+          for _, pc in pairs(pcs or {}) do
+            local rec2 = { flow = pc.flow_direction }
+            if pc.position then rec2.x, rec2.y = pc.position.x, pc.position.y end
+            if pc.target_position then rec2.attaches_x, rec2.attaches_y = pc.target_position.x, pc.target_position.y end
+            table.insert(at, rec2)
+          end
+          if #at > 0 then port.connections = at end
+        end)
+        table.insert(ports, port)
         for _, other in pairs(fb.get_connections(i)) do
           local o = other.owner
           if o and o.valid and o.unit_number and not seen[o.unit_number] then
@@ -1358,6 +1429,7 @@ function TOOLS.trace_entity(args)
           end
         end
       end
+      if #ports > 0 then res.fluid_ports = ports end
       if #conns > 0 then res.fluid_connections = conns end
     end
   end)
@@ -1372,10 +1444,8 @@ function TOOLS.mark_upgrade(args)
   if type(args.map) ~= "table" or not next(args.map) then
     return { error = 'provide map = {["from-name"]="to-name", ...}' }
   end
-  local dir = nil
   if args.direction ~= nil then
-    dir = to_direction(args.direction)
-    if not dir then return { error = "invalid direction '" .. tostring(args.direction) .. "'" } end
+    return { error = "upgrade marks cannot rotate: a same-name mark with a direction is accepted by the engine but bots execute it as a no-op (verified). To rotate REAL entities, annotate them for the player; to rotate GHOSTS, edit the direction in the layout file and re-apply." }
   end
   local unlocked = unlocked_items(force)
   local names = {}
@@ -1383,6 +1453,7 @@ function TOOLS.mark_upgrade(args)
     local fp, tp = prototypes.entity[from], prototypes.entity[to or ""]
     if not fp then return { error = "unknown entity '" .. tostring(from) .. "'" } end
     if not tp then return { error = "unknown upgrade target '" .. tostring(to) .. "'" } end
+
     if fp.tile_width ~= tp.tile_width or fp.tile_height ~= tp.tile_height then
       return { error = "'" .. from .. "' -> '" .. to .. "' footprints differ (" .. fp.tile_width .. "x" .. fp.tile_height .. " vs " .. tp.tile_width .. "x" .. tp.tile_height .. ")" }
     end
@@ -1409,7 +1480,7 @@ function TOOLS.mark_upgrade(args)
         end
       else
         local ok = pcall(function()
-          e.order_upgrade { force = force, target = args.map[e.name], player = player, direction = dir }
+          e.order_upgrade { force = force, target = args.map[e.name], player = player }
         end)
         if ok and e.to_be_upgraded() then count = count + 1 end
       end
@@ -1418,12 +1489,136 @@ function TOOLS.mark_upgrade(args)
   return { [args.cancel and "cancelled" or "marked"] = count }
 end
 
+-- will a train at this stop actually fit and be (un)loadable? Projects the
+-- parked train (empirically derived: loco front aligns with the stop, centers
+-- 3 + 7*(i-1) tiles behind it along the track) and reports, per stock slot,
+-- the rails under it and every inserter that can reach it.
+local STOP_VECTORS = {
+  [0] = { vx = 0, vy = -1, rx = 1, ry = 0 },
+  [4] = { vx = 1, vy = 0, rx = 0, ry = 1 },
+  [8] = { vx = 0, vy = 1, rx = -1, ry = 0 },
+  [12] = { vx = -1, vy = 0, rx = 0, ry = -1 },
+}
+
+function TOOLS.check_train_stop(args)
+  local _, surface, force = tool_context(args)
+  local stop, is_ghost
+  for _, e in pairs(surface.find_entities_filtered { position = { args.x or 0, args.y or 0 }, radius = 1.5, force = force }) do
+    if e.valid and e.type == "train-stop" then stop = e break end
+    if e.valid and e.type == "entity-ghost" and e.ghost_type == "train-stop" then stop = e is_ghost = true break end
+  end
+  if not stop then return { error = "no train stop (or stop ghost) near that position" } end
+  local vec = STOP_VECTORS[stop.direction]
+  if not vec then return { error = "unsupported stop orientation " .. stop.direction } end
+  local n = math.min(args.stock or 4, 12)
+  local rail_x = stop.position.x - 2 * vec.rx
+  local rail_y = stop.position.y - 2 * vec.ry
+  local name = nil
+  pcall(function() name = stop.backer_name end)
+  local res = {
+    stop = { name = name, x = stop.position.x, y = stop.position.y, direction = stop.direction, ghost = is_ghost or nil },
+    stock_checked = n,
+    slots = {},
+  }
+  local fits = true
+  for i = 1, n do
+    local back = 3 + 7 * (i - 1)
+    local cx = rail_x - vec.vx * back
+    local cy = rail_y - vec.vy * back
+    -- rails under the whole stock (span center ±3 along travel)
+    local rail_ok = true
+    for off = -3, 3, 2 do
+      local px = cx + vec.vx * off
+      local py = cy + vec.vy * off
+      local found = false
+      for _, r in pairs(surface.find_entities_filtered { position = { px, py }, radius = 1.4 }) do
+        if r.valid and (r.type == "straight-rail" or (r.type == "entity-ghost" and r.ghost_type == "straight-rail")) then found = true break end
+      end
+      if not found then rail_ok = false break end
+    end
+    if not rail_ok then fits = false end
+    -- inserters (real or planned) whose pickup/drop lands on this stock's tiles
+    local function on_wagon(pos)
+      local dx, dy = pos.x - cx, pos.y - cy
+      local along = dx * vec.vx + dy * vec.vy
+      local across = dx * vec.rx + dy * vec.ry
+      return math.abs(along) <= 3 and math.abs(across) <= 1
+    end
+    local loaders, unloaders, pumps = {}, {}, {}
+    for _, e in pairs(surface.find_entities_filtered { position = { cx, cy }, radius = 5, force = force }) do
+      local kind = e.type == "entity-ghost" and e.ghost_type or e.type
+      if e.valid and kind == "inserter" then
+        pcall(function()
+          local rec = { x = e.position.x, y = e.position.y }
+          if e.type == "entity-ghost" then rec.planned = true end
+          if on_wagon(e.drop_position) then
+            table.insert(loaders, rec)
+          elseif on_wagon(e.pickup_position) then
+            table.insert(unloaders, rec)
+          end
+        end)
+      elseif e.valid and kind == "pump" then
+        -- pumps serve fluid wagons ONLY when flush against the track: the
+        -- engine exposes this as pump_rail_target on real pumps; for ghosts
+        -- we check the geometry (1.5 tiles off the rail axis, facing it)
+        pcall(function()
+          local dx, dy = e.position.x - cx, e.position.y - cy
+          local along = dx * vec.vx + dy * vec.vy
+          local across = dx * vec.rx + dy * vec.ry
+          if math.abs(along) <= 3.5 and math.abs(across) <= 3 then
+            local rec = { x = e.position.x, y = e.position.y }
+            if e.type == "entity-ghost" then
+              rec.planned = true
+              rec.connected = math.abs(math.abs(across) - 1.5) < 0.3
+            else
+              rec.connected = e.pump_rail_target ~= nil
+            end
+            if not rec.connected then
+              rec.problem = "pump is not flush against the track — it will NOT connect to a fluid wagon (must sit directly beside the rail, facing it)"
+            end
+            table.insert(pumps, rec)
+          end
+        end)
+      end
+    end
+    local slot = {
+      slot = i, x = cx, y = cy, rails_ok = rail_ok,
+      load_inserters = loaders, unload_inserters = unloaders,
+    }
+    if #pumps > 0 then slot.pumps = pumps end
+    table.insert(res.slots, slot)
+  end
+  res.train_fits = fits
+  if not fits then
+    res.warning = "track does not cover all " .. n .. " stock slots — a train this long cannot park here"
+  end
+  return res
+end
+
 -- point at things in the world: a highlight ring + floating label per note,
 -- optionally a pin on the map. This is how manual steps are handed to the
 -- player — never as bare coordinates.
 function TOOLS.annotate(args)
   local _, surface, force = tool_context(args)
+  local owner = tostring(args.owner or "shared")
+  -- per-owner registries (older saves had a flat chart_tags array — migrate)
+  storage.annotations = storage.annotations or {}
+  storage.annotations[owner] = storage.annotations[owner] or {}
   storage.chart_tags = storage.chart_tags or {}
+  if storage.chart_tags[1] ~= nil then storage.chart_tags = { shared = storage.chart_tags } end
+  storage.chart_tags[owner] = storage.chart_tags[owner] or {}
+  -- declarative (file) mode: the incoming set REPLACES this owner's markers
+  if args.replace then
+    for _, o in pairs(storage.annotations[owner]) do
+      if o.valid then o.destroy() end
+    end
+    storage.annotations[owner] = {}
+    for _, tag in pairs(storage.chart_tags[owner]) do
+      if tag.valid then tag.destroy() end
+    end
+    storage.chart_tags[owner] = {}
+  end
+  local own_objs = storage.annotations[owner]
   -- label collision avoidance: remember live label rectangles and nudge new
   -- labels upward until they stop overlapping older ones
   storage.note_rects = storage.note_rects or {}
@@ -1460,9 +1655,21 @@ function TOOLS.annotate(args)
       table.insert(failed, { index = i, reason = "location unexplored" })
     else
       local ttl = math.floor(math.min(a.ttl_sec or 300, 3600) * 60)
+      -- attach to the entity at the position (default): the engine destroys
+      -- attached render objects with the entity, so markers die when the
+      -- thing they point at is mined or replaced. attach:false opts out.
+      local target_entity
+      if a.attach ~= false and not (a.w and a.h) then
+        for _, te in pairs(surface.find_entities_filtered { position = { a.x, a.y }, radius = 0.5 }) do
+          if te.valid and te.type ~= "resource" and te.type ~= "character" then
+            target_entity = te
+            break
+          end
+        end
+      end
       if a.w and a.h then
         -- boundary box: x,y is the LEFT-TOP corner
-        rendering.draw_rectangle {
+        own_objs[#own_objs + 1] = rendering.draw_rectangle {
           color = { r = 0.3, g = 0.75, b = 1, a = 0.9 },
           width = 3,
           left_top = { a.x, a.y },
@@ -1472,11 +1679,11 @@ function TOOLS.annotate(args)
           time_to_live = ttl,
         }
       else
-        rendering.draw_circle {
+        own_objs[#own_objs + 1] = rendering.draw_circle {
           color = { r = 1, g = 0.35, b = 0.15, a = 0.9 },
           radius = a.radius or 0.8,
           width = 4,
-          target = { a.x, a.y },
+          target = target_entity or { a.x, a.y },
           surface = surface,
           forces = { force },
           time_to_live = ttl,
@@ -1487,9 +1694,13 @@ function TOOLS.annotate(args)
         local label_x = a.w and (a.x + a.w / 2) or a.x
         local label_y = a.w and (a.y - 0.6 * scale) or (a.y - (a.radius or 0.8) - 0.6 * scale)
         label_y = place_label(label_x, label_y, math.max(2, 0.3 * #a.text * scale), 0.8 * scale, ttl)
-        rendering.draw_text {
+        local text_target = { label_x, label_y }
+        if target_entity then
+          text_target = { entity = target_entity, offset = { label_x - target_entity.position.x, label_y - target_entity.position.y } }
+        end
+        own_objs[#own_objs + 1] = rendering.draw_text {
           text = a.text,
-          target = { label_x, label_y },
+          target = text_target,
           surface = surface,
           forces = { force },
           color = { r = 1, g = 0.9, b = 0.3 },
@@ -1505,7 +1716,7 @@ function TOOLS.annotate(args)
             text = a.text or "note",
           })
         end)
-        if ok and tag then table.insert(storage.chart_tags, tag) end
+        if ok and tag then table.insert(storage.chart_tags[owner], tag) end
       end
       made = made + 1
     end
@@ -1513,23 +1724,135 @@ function TOOLS.annotate(args)
   return { annotated = made, failed = failed }
 end
 
--- remove every highlight/label/pin the agent has placed
-function TOOLS.clear_annotations()
-  rendering.clear("claude-agent")
-  storage.note_rects = {}
-  local removed = 0
-  for _, tag in pairs(storage.chart_tags or {}) do
-    if tag.valid then
-      tag.destroy()
-      removed = removed + 1
+-- audit live annotation groups: what still exists in the world, per owner
+function TOOLS.list_annotations()
+  storage.annotations = storage.annotations or {}
+  storage.chart_tags = storage.chart_tags or {}
+  if storage.chart_tags[1] ~= nil then storage.chart_tags = { shared = storage.chart_tags } end
+  local groups = {}
+  local owners = {}
+  for owner in pairs(storage.annotations) do owners[owner] = true end
+  for owner in pairs(storage.chart_tags) do owners[owner] = true end
+  for owner in pairs(owners) do
+    local objs, pins = 0, 0
+    for _, o in pairs(storage.annotations[owner] or {}) do
+      if o.valid then objs = objs + 1 end
+    end
+    for _, t in pairs(storage.chart_tags[owner] or {}) do
+      if t.valid then pins = pins + 1 end
+    end
+    if objs + pins > 0 then
+      groups[owner] = { objects = objs, pins = pins }
     end
   end
-  storage.chart_tags = {}
-  return { cleared = true, pins_removed = removed }
+  return { groups = groups, note = "objects (rings/labels/boxes) expire by ttl; PINS NEVER EXPIRE — clear finished groups with clear_annotations {owner} or by applying their file with empty notes" }
+end
+
+-- remove highlights/labels/pins — scoped to the calling chat by default;
+-- {"all":true} wipes every owner's (a player-level request)
+function TOOLS.clear_annotations(args)
+  args = args or {}
+  storage.annotations = storage.annotations or {}
+  storage.chart_tags = storage.chart_tags or {}
+  if storage.chart_tags[1] ~= nil then storage.chart_tags = { shared = storage.chart_tags } end
+  local function destroy_tags(list)
+    local n = 0
+    for _, tag in pairs(list or {}) do
+      if tag.valid then
+        tag.destroy()
+        n = n + 1
+      end
+    end
+    return n
+  end
+  if args.all then
+    rendering.clear("claude-agent")
+    storage.annotations = {}
+    storage.note_rects = {}
+    local pins = 0
+    for _, list in pairs(storage.chart_tags) do pins = pins + destroy_tags(list) end
+    storage.chart_tags = {}
+    return { cleared = "all", pins_removed = pins }
+  end
+  local owner = tostring(args.owner or "shared")
+  local objs = 0
+  for _, o in pairs(storage.annotations[owner] or {}) do
+    if o.valid then
+      o.destroy()
+      objs = objs + 1
+    end
+  end
+  storage.annotations[owner] = nil
+  local pins = destroy_tags(storage.chart_tags[owner])
+  storage.chart_tags[owner] = nil
+  return { cleared = owner, objects_removed = objs, pins_removed = pins }
 end
 
 function TOOLS.find_resources(args)
   local _, surface, force = tool_context(args)
+  -- map-wide mode: no x/y -> overview of every charted resource patch,
+  -- clustered by chunk adjacency (the way to DISCOVER distant fields)
+  if args.x == nil and args.y == nil then
+    local cells = {}
+    for _, e in pairs(surface.find_entities_filtered { type = "resource" }) do
+      local cx, cy = math.floor(e.position.x / 32), math.floor(e.position.y / 32)
+      local key = e.name .. "|" .. cx .. "|" .. cy
+      local c = cells[key]
+      if c == nil then
+        if charted(force, surface, e.position.x, e.position.y) then
+          c = { name = e.name, cx = cx, cy = cy, tiles = 0, amount = 0,
+                min_x = e.position.x, max_x = e.position.x, min_y = e.position.y, max_y = e.position.y }
+        else
+          c = false -- uncharted chunk: remember the verdict, skip its tiles
+        end
+        cells[key] = c
+      end
+      if c then
+        c.tiles = c.tiles + 1
+        c.amount = c.amount + e.amount
+        c.min_x = math.min(c.min_x, e.position.x)
+        c.max_x = math.max(c.max_x, e.position.x)
+        c.min_y = math.min(c.min_y, e.position.y)
+        c.max_y = math.max(c.max_y, e.position.y)
+      end
+    end
+    -- flood-fill adjacent same-resource chunk cells into patches
+    local patches, seen = {}, {}
+    for key, c in pairs(cells) do
+      if c and not seen[key] then
+        local patch = { name = c.name, tiles = 0, amount = 0,
+                        min_x = c.min_x, max_x = c.max_x, min_y = c.min_y, max_y = c.max_y }
+        local stack = { key }
+        seen[key] = true
+        while #stack > 0 do
+          local k = table.remove(stack)
+          local cell = cells[k]
+          patch.tiles = patch.tiles + cell.tiles
+          patch.amount = patch.amount + cell.amount
+          patch.min_x = math.min(patch.min_x, cell.min_x)
+          patch.max_x = math.max(patch.max_x, cell.max_x)
+          patch.min_y = math.min(patch.min_y, cell.min_y)
+          patch.max_y = math.max(patch.max_y, cell.max_y)
+          for dx = -1, 1 do
+            for dy = -1, 1 do
+              local nk = cell.name .. "|" .. (cell.cx + dx) .. "|" .. (cell.cy + dy)
+              if cells[nk] and not seen[nk] then
+                seen[nk] = true
+                table.insert(stack, nk)
+              end
+            end
+          end
+        end
+        patch.center_x = math.floor((patch.min_x + patch.max_x) / 2)
+        patch.center_y = math.floor((patch.min_y + patch.max_y) / 2)
+        table.insert(patches, patch)
+      end
+    end
+    table.sort(patches, function(a, b) return a.amount > b.amount end)
+    while #patches > 50 do table.remove(patches) end
+    return { patches = patches,
+             note = "map-wide overview of charted resources (largest first); call with x/y/radius for tile-level detail of one patch" }
+  end
   local radius = math.min(args.radius or 64, 256)
   local found = surface.find_entities_filtered {
     position = { args.x or 0, args.y or 0 }, radius = radius, type = "resource",
@@ -1564,9 +1887,65 @@ function TOOLS.place_ghosts(args)
   local _, surface, force = tool_context(args)
   local ghosts = args.ghosts or {}
   if #ghosts > 1000 then return { error = "too many ghosts in one call (max 1000)" } end
+  -- staleness gate: a layout computed from tick T is refused if any target
+  -- cell changed after T (re-scan, regenerate, then place)
+  if args.as_of_tick then
+    local stale, latest = 0, 0
+    local seen_cells = {}
+    for _, g in ipairs(ghosts) do
+      local key = math.floor((g.x or 0) / 16) .. "|" .. math.floor((g.y or 0) / 16)
+      if not seen_cells[key] then
+        seen_cells[key] = true
+        local t = (storage.dirty_cells or {})[key]
+        if t and t > args.as_of_tick then
+          stale = stale + 1
+          if t > latest then latest = t end
+        end
+      end
+    end
+    if stale > 0 then
+      return {
+        error = "STALE LAYOUT: " .. stale .. " target area(s) changed at tick " .. latest
+          .. " but this layout is based on state from tick " .. args.as_of_tick
+          .. " (now " .. game.tick .. "). The world moved on — re-scan the area (scan_area / get_occupancy), regenerate the layout, and update as_of_tick before placing.",
+        stale_cells = stale,
+        last_change_tick = latest,
+      }
+    end
+  end
   local unlocked = unlocked_items(force)
   local dry = args.dry_run and true or false
-  local placed, failed, drills = 0, {}, {}
+  local placed, failed, drills, already, built = 0, {}, {}, 0, 0
+  -- declarative constructions: when a construction id is given (the CLI sets
+  -- it to the layout file's basename), the file IS the desired state — ghosts
+  -- previously applied under this id but absent from the file get removed.
+  local group = args.construction and tostring(args.construction) or nil
+  storage.constructions = storage.constructions or {}
+  local new_refs = {}
+  local function matches_file(e)
+    for _, g in ipairs(ghosts) do
+      if e.ghost_name == g.name
+        and math.abs(e.position.x - (g.x or 0)) <= 0.5
+        and math.abs(e.position.y - (g.y or 0)) <= 0.5
+        and (g.direction == nil or e.direction == to_direction(g.direction)) then
+        return true
+      end
+    end
+    return false
+  end
+  local removed = {}
+  if group and storage.constructions[group] then
+    for _, e in pairs(storage.constructions[group]) do
+      -- only ever touch things that are still OUR ghosts; built/gone = skip
+      if e.valid and e.name == "entity-ghost" and not matches_file(e) then
+        table.insert(removed, { name = e.ghost_name, x = e.position.x, y = e.position.y })
+        if not dry then
+          mark_dirty(e)
+          e.destroy()
+        end
+      end
+    end
+  end
   for i, g in ipairs(ghosts) do
     local reason
     local proto = prototypes.entity[g.name or ""]
@@ -1577,6 +1956,32 @@ function TOOLS.place_ghosts(args)
       local item_name = item and (type(item) == "string" and item or item.name)
       local pos = { g.x, g.y }
       local dir = to_direction(g.direction)
+      -- optional train-stop metadata: station (name) is set on the ghost
+      -- directly; trains_limit rides in tags and applies at build
+      local stop_reason
+      if (g.station or g.trains_limit) and proto.type ~= "train-stop" then
+        stop_reason = "station/trains_limit are only valid on train-stop ghosts"
+      end
+      -- optional train schedule (locomotives only): stored in ghost tags and
+      -- applied to the train when the ghost is built
+      local sched_tags, sched_reason
+      if g.schedule then
+        if proto.type ~= "locomotive" then
+          sched_reason = "schedule is only valid on locomotives (got '" .. proto.type .. "')"
+        elseif type(g.schedule) ~= "table" or #g.schedule == 0 then
+          sched_reason = "schedule must be a non-empty array of {station, wait?}"
+        else
+          for _, rrec in ipairs(g.schedule) do
+            if type(rrec) ~= "table" or type(rrec.station) ~= "string" then
+              sched_reason = "each schedule record needs a station name"
+              break
+            end
+          end
+          if not sched_reason then
+            sched_tags = { ca_schedule = { records = g.schedule, automatic = g.automatic } }
+          end
+        end
+      end
       -- optional crafting recipe (assembling machines etc.)
       local recipe_reason
       if g.recipe then
@@ -1586,6 +1991,30 @@ function TOOLS.place_ghosts(args)
         elseif not (fr and fr.enabled) then
           recipe_reason = "recipe '" .. g.recipe .. "' not researched yet"
         end
+      end
+      -- idempotent resubmission: an identical ghost still pending counts as
+      -- already_placed, and a REAL entity matching the entry counts as built —
+      -- the desired state is achieved, not a collision. Files re-apply cleanly
+      -- at any stage of construction.
+      local satisfied = nil
+      for _, ex in pairs(surface.find_entities_filtered { position = { g.x or 0, g.y or 0 }, radius = 0.2, force = force }) do
+        if ex.valid then
+          if ex.name == "entity-ghost" and ex.ghost_name == g.name and ex.direction == to_direction(g.direction) then
+            satisfied = "ghost"
+            new_refs[#new_refs + 1] = ex
+            break
+          elseif ex.name == g.name and (g.direction == nil or ex.direction == to_direction(g.direction)) then
+            satisfied = "built"
+            break
+          end
+        end
+      end
+      if satisfied == "ghost" then
+        already = already + 1
+        goto placed_done
+      elseif satisfied == "built" then
+        built = built + 1
+        goto placed_done
       end
       if not charted(force, surface, g.x or 0, g.y or 0) then
         reason = "location unexplored — the player has not charted this area"
@@ -1597,6 +2026,10 @@ function TOOLS.place_ghosts(args)
         reason = "not a player-buildable entity"
       elseif not unlocked[item_name] then
         reason = "not researched yet (no enabled recipe produces '" .. item_name .. "')"
+      elseif stop_reason then
+        reason = stop_reason
+      elseif sched_reason then
+        reason = sched_reason
       elseif recipe_reason then
         reason = recipe_reason
       -- script builds skip collision checks, so check explicitly with the same
@@ -1637,9 +2070,14 @@ function TOOLS.place_ghosts(args)
           force = force,
           recipe = g.recipe,
           type = g.type, -- underground belts: "input" (goes down) / "output" (comes up)
+          tags = sched_tags or (g.trains_limit and { ca_stop = { trains_limit = g.trains_limit } } or nil),
           raise_built = true,
         })
         if ok and created then
+          new_refs[#new_refs + 1] = created
+          if g.station and proto.type == "train-stop" then
+            pcall(function() created.backer_name = g.station end)
+          end
           -- the game silently drops recipes the machine can't take — surface that
           if g.recipe then
             local got_ok, got = pcall(function() return created.get_recipe() end)
@@ -1663,6 +2101,10 @@ function TOOLS.place_ghosts(args)
     end
   end
   local res = { placed = placed, failed = failed }
+  if already > 0 then res.already_placed = already end
+  if built > 0 then res.built = built end
+  if group and not dry then storage.constructions[group] = new_refs end
+  if #removed > 0 then res[dry and "would_remove" or "removed"] = removed end
   if dry then res.dry_run = true end
   if #drills > 0 then res.drills = drills end
   return res
@@ -1670,13 +2112,39 @@ end
 
 function TOOLS.remove_ghosts(args)
   local _, surface, force = tool_context(args)
+  -- precise mode: remove exactly the listed ghosts (an undeploy of a layout
+  -- file — pass the same file you placed with)
+  if args.ghosts and #args.ghosts > 0 then
+    local removed, not_found = 0, 0
+    for _, g in ipairs(args.ghosts) do
+      local hit = false
+      for _, e in pairs(surface.find_entities_filtered { position = { g.x or 0, g.y or 0 }, radius = 0.3, name = "entity-ghost", force = force }) do
+        if e.valid and e.ghost_name == g.name
+          and (g.direction == nil or e.direction == to_direction(g.direction)) then
+          mark_dirty(e)
+          e.destroy()
+          removed = removed + 1
+          hit = true
+          break
+        end
+      end
+      if not hit then not_found = not_found + 1 end
+    end
+    return { removed = removed, not_found = not_found }
+  end
+  -- area mode: a filter is mandatory — an unfiltered radius wipe once ate a
+  -- train stop, 14 inserters and 22 rails of an unrelated plan
+  if not ((args.names and #args.names > 0) or (args.types and #args.types > 0)) then
+    return { error = "unfiltered area removal is disabled (it destroys unrelated plans). Either pass ghosts:[...] / -f <layout file> to remove exactly a construction's ghosts, or give names/types filters for the area." }
+  end
   local radius = math.min(args.radius or 32, 256)
-  local found = surface.find_entities_filtered {
-    position = { args.x or 0, args.y or 0 }, radius = radius, name = "entity-ghost", force = force,
-  }
+  local wanted_names, wanted_types = {}, {}
+  for _, n in ipairs(args.names or {}) do wanted_names[n] = true end
+  for _, t in ipairs(args.types or {}) do wanted_types[t] = true end
   local removed = 0
-  for _, e in pairs(found) do
-    if e.valid then
+  for _, e in pairs(surface.find_entities_filtered { position = { args.x or 0, args.y or 0 }, radius = radius, name = "entity-ghost", force = force }) do
+    if e.valid and (wanted_names[e.ghost_name] or wanted_types[e.ghost_type]) then
+      mark_dirty(e)
       e.destroy()
       removed = removed + 1
     end
@@ -1754,6 +2222,7 @@ remote.add_interface("claude-agent", {
     end
     local ok, res = pcall(run_tool, req)
     if ok then
+      if type(res) == "table" and res.tick == nil then res.tick = game.tick end
       rcon.print(helpers.table_to_json(res))
     else
       rcon.print(helpers.table_to_json({ error = tostring(res) }))
@@ -1993,6 +2462,59 @@ end)
 -- ---------------------------------------------------------------------------
 -- player lifecycle
 -- ---------------------------------------------------------------------------
+
+-- built entities carrying agent tags get their metadata applied
+local function apply_schedule_tags(event)
+  local ent = event.entity or event.created_entity
+  if not (ent and ent.valid) then return end
+  if ent.type == "train-stop" and event.tags and event.tags.ca_stop then
+    local st = event.tags.ca_stop
+    pcall(function()
+      if st.trains_limit then ent.trains_limit = st.trains_limit end
+    end)
+    return
+  end
+  if ent.type ~= "locomotive" then return end
+  local sched = event.tags and event.tags.ca_schedule
+  if not (sched and sched.records) then return end
+  local records = {}
+  for _, r in ipairs(sched.records) do
+    local w, wc = r.wait, nil
+    if w == "full" then wc = { { type = "full", compare_type = "and" } }
+    elseif w == "empty" then wc = { { type = "empty", compare_type = "and" } }
+    elseif w == "inactivity" then wc = { { type = "inactivity", ticks = 300, compare_type = "and" } }
+    elseif type(w) == "table" and tonumber(w.seconds) then
+      wc = { { type = "time", ticks = math.floor(tonumber(w.seconds) * 60), compare_type = "and" } }
+    else wc = { { type = "time", ticks = 300, compare_type = "and" } } end
+    table.insert(records, { station = r.station, wait_conditions = wc })
+  end
+  local ok, err = pcall(function()
+    ent.train.schedule = { current = 1, records = records }
+    if sched.automatic ~= false then ent.train.manual_mode = false end
+  end)
+  if not ok then log("[claude-agent] schedule apply failed: " .. tostring(err)) end
+end
+
+for _, ev in pairs({
+  defines.events.on_built_entity,
+  defines.events.on_robot_built_entity,
+  defines.events.script_raised_built,
+  defines.events.script_raised_revive,
+}) do
+  script.on_event(ev, function(e)
+    mark_dirty(e.entity or e.created_entity)
+    apply_schedule_tags(e)
+  end)
+end
+for _, ev in pairs({
+  defines.events.on_entity_died,
+  defines.events.script_raised_destroy,
+}) do
+  script.on_event(ev, function(e) mark_dirty(e.entity or e.created_entity) end)
+end
+script.on_event(defines.events.on_player_mined_entity, function(e) mark_dirty(e.entity) end)
+script.on_event(defines.events.on_robot_mined_entity, function(e) mark_dirty(e.entity) end)
+script.on_event(defines.events.on_player_rotated_entity, function(e) mark_dirty(e.entity) end)
 
 script.on_event(defines.events.on_player_created, function(event)
   local player = game.get_player(event.player_index)

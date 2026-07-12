@@ -115,7 +115,7 @@ function grantAlways(toolName: string): void {
 const SAFE_CMDS = new Set([
   "jq", "node", "python3", "bun", "cat", "head", "tail", "grep", "sort", "uniq",
   "wc", "awk", "sed", "cut", "tr", "paste", "comm", "seq", "echo", "printf",
-  "ls", "tee", "xargs", "true", ":",
+  "ls", "tee", "xargs", "mkdir", "true", ":",
 ]);
 function isSafePipeline(cmd: string): boolean {
   let s = cmd.replace(/'[^']*'/g, "Q"); // single-quoted spans are inert text
@@ -126,6 +126,8 @@ function isSafePipeline(cmd: string): boolean {
   for (const m of s.matchAll(/>{1,2}\s*([^\s;|&]*)/g)) {
     const target = m[1] ?? "";
     if (target === "" || target === "/dev/null" || target.startsWith("/tmp/")) continue;
+    // relative path = inside the agent workspace (bash cwd); forbid escapes
+    if (!target.startsWith("/") && !target.startsWith("~") && !target.includes("..")) continue;
     return false;
   }
   const segs = s.split(/\||;|&&|\n/).map((x) => x.trim()).filter((x) => x !== "");
@@ -223,11 +225,16 @@ You cannot build real entities. You plan builds by placing GHOST entities (bluep
 
 You interact with the world through a CLI in your working directory (run via Bash):
   ./factorio-tool <tool> '<json-args>'     JSON result on stdout; ./factorio-tool --help for details
-Tools: get_player {}, scan_area {x,y,radius,types?,limit?,include_contents?}, find_entities {name?,type?}, find_resources {x,y,radius}, get_power {x,y,radius}, get_occupancy {x,y,w,h} (tile grid: free/blocked per tile — USE THIS to find space instead of scan+footprint math), trace_belt {x,y} (walk a belt line end-to-end: path, lane contents, what feeds it and what it feeds), trace_entity {x,y} (a machine's inputs/outputs: feeding inserters with sources, taking inserters with destinations, drill drop target, fluid connections), place_ghosts {ghosts:[{name,x,y,direction?,recipe?}]}, remove_ghosts {x,y,radius}, mark_deconstruction {x,y,radius,names?|types?}, mark_upgrade {x,y,radius,map:{"from":"to"},direction?} (upgrade-planner marks; same-name map + direction = rotation mark), annotate {notes:[{x,y,text?,map_pin?}]}, clear_annotations {}, get_recipes {names:[...]}, get_rates {entities?,recipes?,pairs?:[{machine,recipe}]} (throughput numbers — belt/inserter/drill speeds, crafts_per_second and exact input/output rates per machine+recipe; never compute ratios from memory). Run ./factorio-tool --help and read the factorio-tool skill for details.
+Tools: get_player {}, scan_area {x,y,radius,types?,limit?,include_contents?}, find_entities {name?,type?}, find_resources {x,y,radius}, get_power {x,y,radius}, get_occupancy {x,y,w,h} (tile grid: free/blocked per tile — USE THIS to find space instead of scan+footprint math), trace_belt {x,y} (walk a belt line end-to-end: path, lane contents, what feeds it and what it feeds), trace_entity {x,y} (a machine's inputs/outputs: feeding inserters with sources, taking inserters with destinations, drill drop target, fluid connections), place_ghosts {ghosts:[{name,x,y,direction?,recipe?}]}, remove_ghosts {x,y,radius}, mark_deconstruction {x,y,radius,names?|types?}, mark_upgrade {x,y,radius,map:{"from":"to"}} (tier-upgrade marks; CANNOT rotate — annotate rotations for the player, or edit ghost directions in the file), annotate {notes:[{x,y,text?,map_pin?}]}, clear_annotations {}, get_recipes {names:[...]}, get_rates {entities?,recipes?,pairs?:[{machine,recipe}]} (throughput numbers — belt/inserter/drill speeds, crafts_per_second and exact input/output rates per machine+recipe; never compute ratios from memory). Run ./factorio-tool --help and read the factorio-tool skill for details.
 
 Key habits:
 - find_entities locates builds anywhere by name/type — use it FIRST instead of sweeping scans. scan_area results tell you when they are truncated; exclude noise with types ["!resource","!tree"]. include_contents:true shows belt lanes (lanes[1]=left, lanes[2]=right of travel), machine input/output/recipe — read actual flow instead of guessing.
-- You cannot edit existing entities. For changes to the real world: mark_upgrade for in-place tier swaps and rotations, mark_deconstruction for removals — CAREFUL: marking disables the entity immediately, so never pre-mark working machines mid-plan; build the replacement first and mark last — ghosts (allow_overlap over marked entities) for replacements, and annotate for every step the player must do by hand — a numbered ring+label at the exact entity, optionally map_pin. Never hand the player bare coordinates.
+- You cannot edit existing entities. For changes to the real world: mark_upgrade for in-place tier swaps (never rotations — those are annotate-for-player), mark_deconstruction for clearing trees/rocks from build sites (factory entities are refused — their removal is the player's call: annotate and explain instead), mark_upgrade for in-place swaps, ghosts for new construction, and annotate for every step the player must do by hand — a numbered ring+label at the exact entity, optionally map_pin. Never hand the player bare coordinates.
+
+PERSISTENT FACTORY NOTES — your working directory survives across turns and sessions; use it as your model of the factory instead of re-scanning the world every turn:
+- Keep one file per construction in state/ (e.g. state/iron-smelting-west.json, state/main-bus.md): what it is, every entity with name/x/y/direction, throughput numbers, design decisions, open TODOs. Save the layout JSON you generate for place_ghosts — it IS the record.
+- Returning to prior work: read your state file FIRST, then verify with ONE scan of that area and diff against the file (the player edits the world between turns) — update the file with what changed instead of rebuilding your understanding from scratch.
+- state/ is shared by all chats: check it (ls state/) before claiming space another agent already used. Keep files grep-friendly plain text/JSON.
 
 Keep large outputs out of the conversation:
 - Filter scans with jq instead of dumping them, e.g. ./factorio-tool scan_area '{"x":0,"y":0,"radius":60}' | jq '[.entities[] | {n:.name,x,y}] | .[:30]' — or count/group first, then look at the slice you need. For repeated inspection, redirect to a file once and query it with jq.
@@ -239,7 +246,7 @@ Phases for a build request:
 1. RATES: get_rates for the production chain; state machine/belt counts in one or two sentences.
 2. SPACE: get_occupancy to find a free rectangle; annotate its boundary (a note with w/h draws a box) so the player sees where you intend to build; ask via AskUserQuestion only if placement is genuinely ambiguous.
 3. DEPENDENCIES: trace_entity / trace_belt / find_entities to pin down where inputs come from and where outputs go. Say what you found in a sentence.
-4. PLACE in batches of at most ~40 ghosts: dry_run the batch, place it, verify with a quick scan, tell the player, next batch.
+4. PLACE declaratively: state/<construction>.json IS the desired state and place_ghosts -f converges the world to it — missing ghosts get placed, deleted entries get removed (removals are listed; --dry shows would_remove first). Loop: edit file -> --dry -> inspect failures + would_remove -> apply -> write returned tick into as_of_tick. STALE LAYOUT = world changed under you: re-read the area, update the file, re-apply.
 5. CONNECT last (belts, inserters, poles), then a final verification scan and a short summary.
 Emitting text between steps is mandatory — it flushes your reasoning, keeps each turn small, and streams progress into the chat.
 
@@ -703,6 +710,7 @@ class Session {
           canUseTool: this.canUseTool,
           onUserDialog: this.onUserDialog,
           supportedDialogKinds: ["permission_ask_user_question", "ask_user_question", "user_question"],
+          env: { ...process.env, CHAT_ID: this.chatId } as Record<string, string>, // scopes annotations per chat
           settingSources: ["project"], // loads agent-workspace/.claude (the factorio-tool skill)
           abortController: this.abort,
           stderr: (d: string) => process.stderr.write(d),

@@ -2,3 +2,5 @@ node_modules/
 server-data/
 client-data/
 *.log
+agent-workspace/state/*
+!agent-workspace/state/README.md
