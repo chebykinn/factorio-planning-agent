@@ -1,0 +1,16 @@
+{
+  "name": "factorio-claude-daemon",
+  "version": "0.1.0",
+  "type": "module",
+  "scripts": {
+    "start": "bun daemon.ts"
+  },
+  "dependencies": {
+    "@anthropic-ai/claude-agent-sdk": "^0.3.181",
+    "zod": "^4.4.3"
+  },
+  "devDependencies": {
+    "@types/bun": "^1.1.14",
+    "typescript": "^5.7.0"
+  }
+}

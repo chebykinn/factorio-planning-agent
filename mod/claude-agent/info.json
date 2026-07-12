@@ -1,0 +1,11 @@
+{
+  "name": "claude-agent",
+  "version": "0.2.2",
+  "title": "Claude Agent",
+  "author": "ivan",
+  "description": "In-game streaming chat with a Claude agent that plans builds by placing ghost entities. Driven by an external daemon over RCON.",
+  "factorio_version": "2.0",
+  "dependencies": [
+    "base >= 2.0"
+  ]
+}
