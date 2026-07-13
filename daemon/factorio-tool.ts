@@ -28,6 +28,11 @@ usage: ./factorio-tool <tool> ['<json-args>' | -f <file> [--dry] | -] [-o <file>
        flooding your context
 
 tools:
+  lint [file]                                           validate state files WITHOUT applying:
+                                                        JSON, schema, and a full game dry-run
+                                                        for construction files (collisions,
+                                                        research, staleness, would_remove).
+                                                        No arg = lint all of state/.
   get_player      {}                                    player name, position, surface, force
   scan_area       {x,y,radius,types?,limit?,            entities near a position (radius<=128,
                    include_contents?}                   limit default 200 max 1000; result sets
@@ -164,6 +169,77 @@ const tool = process.argv[2];
 if (!tool || tool === "--help" || tool === "-h") {
   console.log(HELP);
   process.exit(tool ? 0 : 1);
+}
+
+// lint: validate state files WITHOUT applying — JSON, schema, and a full
+// game-side dry-run for construction files. No args = lint everything.
+if (tool === "lint") {
+  const { readdirSync, statSync } = await import("node:fs");
+  const targets: string[] = [];
+  if (process.argv[3]) {
+    targets.push(process.argv[3]);
+  } else {
+    const walk = (dir: string) => {
+      for (const f of readdirSync(dir)) {
+        const p = dir + "/" + f;
+        if (statSync(p).isDirectory()) {
+          if (f !== "scans" && f !== "world" && !f.startsWith("_")) walk(p);
+        } else if (f.endsWith(".json")) targets.push(p);
+      }
+    };
+    try { walk("state"); } catch { /* no state dir */ }
+  }
+  let failures = 0;
+  const rc = new Rcon();
+  let gameOk = true;
+  try { await rc.connect(HOST, PORT, PASS); } catch { gameOk = false; }
+  for (const t of targets) {
+    let data: any;
+    try {
+      data = JSON.parse(readFileSync(t, "utf8"));
+    } catch (err) {
+      console.log(`FAIL ${t}: invalid JSON — ${String(err).slice(0, 100)}`);
+      failures++;
+      continue;
+    }
+    if (Array.isArray(data.ghosts)) {
+      const shapeErrs = data.ghosts
+        .map((g: any, i: number) => (!g || typeof g.name !== "string" || typeof g.x !== "number" || typeof g.y !== "number") ? i : -1)
+        .filter((i: number) => i >= 0);
+      if (shapeErrs.length) {
+        console.log(`FAIL ${t}: entries missing name/x/y at indices [${shapeErrs.join(",")}]`);
+        failures++;
+        continue;
+      }
+      if (gameOk) {
+        const args = { ...data, dry_run: true, construction: undefined, verify: undefined };
+        const res = await rc.exec(`/silent-command remote.call("claude-agent","tool",${luaString(JSON.stringify({ name: "place_ghosts", args }))})`);
+        let parsed: any = null;
+        try { parsed = JSON.parse(res.trim()); } catch { /* ignore */ }
+        if (parsed?.error) {
+          console.log(`FAIL ${t}: ${parsed.error.slice(0, 160)}`);
+          failures++;
+        } else if (Array.isArray(parsed?.failed) && parsed.failed.length) {
+          console.log(`FAIL ${t}: ${parsed.failed.length} entries would fail — first: ${JSON.stringify(parsed.failed[0]).slice(0, 140)}`);
+          failures++;
+        } else {
+          const wr = Array.isArray(parsed?.would_remove) ? ` would_remove=${parsed.would_remove.length}` : "";
+          console.log(`OK   ${t} (${data.ghosts.length} entries${wr})`);
+        }
+      } else {
+        console.log(`OK?  ${t} (schema ok; game offline, dry-run skipped)`);
+      }
+    } else if (Array.isArray(data.notes)) {
+      const bad = data.notes.filter((n: any) => !n || typeof n.x !== "number" || typeof n.y !== "number").length;
+      if (bad) { console.log(`FAIL ${t}: ${bad} notes missing x/y`); failures++; }
+      else console.log(`OK   ${t} (${data.notes.length} notes)`);
+    } else {
+      console.log(`OK   ${t} (json valid)`);
+    }
+  }
+  rc.close();
+  console.log(failures ? `${failures} file(s) failed lint` : "all clean");
+  process.exit(failures ? 1 : 0);
 }
 
 // -o <file>: divert the full result to a file, print a summary line

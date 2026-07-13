@@ -1,0 +1,1440 @@
+{
+ "source": "fa.js (migrated from /tmp)",
+ "ghosts": [
+  {
+   "name": "transport-belt",
+   "x": -44.5,
+   "y": 9.5,
+   "direction": "south"
+  },
+  {
+   "name": "underground-belt",
+   "x": -44.5,
+   "y": 10.5,
+   "direction": "east",
+   "type": "input"
+  },
+  {
+   "name": "underground-belt",
+   "x": -42.5,
+   "y": 10.5,
+   "direction": "east",
+   "type": "output"
+  },
+  {
+   "name": "transport-belt",
+   "x": -41.5,
+   "y": 10.5,
+   "direction": "east"
+  },
+  {
+   "name": "transport-belt",
+   "x": -40.5,
+   "y": 10.5,
+   "direction": "east"
+  },
+  {
+   "name": "transport-belt",
+   "x": -39.5,
+   "y": 10.5,
+   "direction": "east"
+  },
+  {
+   "name": "transport-belt",
+   "x": -38.5,
+   "y": 10.5,
+   "direction": "east"
+  },
+  {
+   "name": "transport-belt",
+   "x": -37.5,
+   "y": 10.5,
+   "direction": "east"
+  },
+  {
+   "name": "underground-belt",
+   "x": -36.5,
+   "y": 10.5,
+   "direction": "east",
+   "type": "input"
+  },
+  {
+   "name": "underground-belt",
+   "x": -34.5,
+   "y": 10.5,
+   "direction": "east",
+   "type": "output"
+  },
+  {
+   "name": "transport-belt",
+   "x": -33.5,
+   "y": 10.5,
+   "direction": "east"
+  },
+  {
+   "name": "transport-belt",
+   "x": -32.5,
+   "y": 10.5,
+   "direction": "east"
+  },
+  {
+   "name": "transport-belt",
+   "x": -31.5,
+   "y": 10.5,
+   "direction": "east"
+  },
+  {
+   "name": "transport-belt",
+   "x": -30.5,
+   "y": 10.5,
+   "direction": "east"
+  },
+  {
+   "name": "transport-belt",
+   "x": -29.5,
+   "y": 10.5,
+   "direction": "east"
+  },
+  {
+   "name": "transport-belt",
+   "x": -28.5,
+   "y": 10.5,
+   "direction": "east"
+  },
+  {
+   "name": "transport-belt",
+   "x": -27.5,
+   "y": 10.5,
+   "direction": "east"
+  },
+  {
+   "name": "transport-belt",
+   "x": -26.5,
+   "y": 10.5,
+   "direction": "east"
+  },
+  {
+   "name": "transport-belt",
+   "x": -25.5,
+   "y": 10.5,
+   "direction": "east"
+  },
+  {
+   "name": "transport-belt",
+   "x": -24.5,
+   "y": 10.5,
+   "direction": "east"
+  },
+  {
+   "name": "transport-belt",
+   "x": -23.5,
+   "y": 10.5,
+   "direction": "east"
+  },
+  {
+   "name": "transport-belt",
+   "x": -22.5,
+   "y": 10.5,
+   "direction": "east"
+  },
+  {
+   "name": "transport-belt",
+   "x": -21.5,
+   "y": 10.5,
+   "direction": "east"
+  },
+  {
+   "name": "transport-belt",
+   "x": -20.5,
+   "y": 10.5,
+   "direction": "east"
+  },
+  {
+   "name": "transport-belt",
+   "x": -19.5,
+   "y": 10.5,
+   "direction": "east"
+  },
+  {
+   "name": "transport-belt",
+   "x": -18.5,
+   "y": 10.5,
+   "direction": "east"
+  },
+  {
+   "name": "transport-belt",
+   "x": -17.5,
+   "y": 10.5,
+   "direction": "east"
+  },
+  {
+   "name": "transport-belt",
+   "x": -16.5,
+   "y": 10.5,
+   "direction": "east"
+  },
+  {
+   "name": "transport-belt",
+   "x": -15.5,
+   "y": 10.5,
+   "direction": "east"
+  },
+  {
+   "name": "transport-belt",
+   "x": -14.5,
+   "y": 10.5,
+   "direction": "east"
+  },
+  {
+   "name": "transport-belt",
+   "x": -13.5,
+   "y": 10.5,
+   "direction": "east"
+  },
+  {
+   "name": "transport-belt",
+   "x": -12.5,
+   "y": 10.5,
+   "direction": "east"
+  },
+  {
+   "name": "underground-belt",
+   "x": -11.5,
+   "y": 10.5,
+   "direction": "east",
+   "type": "input"
+  },
+  {
+   "name": "underground-belt",
+   "x": -8.5,
+   "y": 10.5,
+   "direction": "east",
+   "type": "output"
+  },
+  {
+   "name": "transport-belt",
+   "x": -7.5,
+   "y": 10.5,
+   "direction": "east"
+  },
+  {
+   "name": "transport-belt",
+   "x": -6.5,
+   "y": 10.5,
+   "direction": "east"
+  },
+  {
+   "name": "transport-belt",
+   "x": -5.5,
+   "y": 10.5,
+   "direction": "east"
+  },
+  {
+   "name": "transport-belt",
+   "x": -4.5,
+   "y": 10.5,
+   "direction": "east"
+  },
+  {
+   "name": "transport-belt",
+   "x": -3.5,
+   "y": 10.5,
+   "direction": "east"
+  },
+  {
+   "name": "transport-belt",
+   "x": -2.5,
+   "y": 10.5,
+   "direction": "east"
+  },
+  {
+   "name": "transport-belt",
+   "x": -1.5,
+   "y": 10.5,
+   "direction": "east"
+  },
+  {
+   "name": "transport-belt",
+   "x": -0.5,
+   "y": 10.5,
+   "direction": "east"
+  },
+  {
+   "name": "underground-belt",
+   "x": 0.5,
+   "y": 10.5,
+   "direction": "east",
+   "type": "input"
+  },
+  {
+   "name": "underground-belt",
+   "x": 2.5,
+   "y": 10.5,
+   "direction": "east",
+   "type": "output"
+  },
+  {
+   "name": "transport-belt",
+   "x": 3.5,
+   "y": 10.5,
+   "direction": "east"
+  },
+  {
+   "name": "transport-belt",
+   "x": 4.5,
+   "y": 10.5,
+   "direction": "east"
+  },
+  {
+   "name": "transport-belt",
+   "x": 5.5,
+   "y": 10.5,
+   "direction": "east"
+  },
+  {
+   "name": "transport-belt",
+   "x": 6.5,
+   "y": 10.5,
+   "direction": "east"
+  },
+  {
+   "name": "transport-belt",
+   "x": 7.5,
+   "y": 10.5,
+   "direction": "east"
+  },
+  {
+   "name": "transport-belt",
+   "x": 8.5,
+   "y": 10.5,
+   "direction": "east"
+  },
+  {
+   "name": "transport-belt",
+   "x": 9.5,
+   "y": 10.5,
+   "direction": "south"
+  },
+  {
+   "name": "splitter",
+   "x": -35,
+   "y": 10.5,
+   "direction": "south"
+  },
+  {
+   "name": "transport-belt",
+   "x": -34.5,
+   "y": 11.5,
+   "direction": "east"
+  },
+  {
+   "name": "transport-belt",
+   "x": -33.5,
+   "y": 11.5,
+   "direction": "east"
+  },
+  {
+   "name": "transport-belt",
+   "x": -32.5,
+   "y": 11.5,
+   "direction": "east"
+  },
+  {
+   "name": "transport-belt",
+   "x": -31.5,
+   "y": 11.5,
+   "direction": "east"
+  },
+  {
+   "name": "underground-belt",
+   "x": -30.5,
+   "y": 11.5,
+   "direction": "east",
+   "type": "input"
+  },
+  {
+   "name": "underground-belt",
+   "x": -28.5,
+   "y": 11.5,
+   "direction": "east",
+   "type": "output"
+  },
+  {
+   "name": "transport-belt",
+   "x": -27.5,
+   "y": 11.5,
+   "direction": "east"
+  },
+  {
+   "name": "transport-belt",
+   "x": -26.5,
+   "y": 11.5,
+   "direction": "east"
+  },
+  {
+   "name": "transport-belt",
+   "x": -25.5,
+   "y": 11.5,
+   "direction": "east"
+  },
+  {
+   "name": "transport-belt",
+   "x": -24.5,
+   "y": 11.5,
+   "direction": "east"
+  },
+  {
+   "name": "transport-belt",
+   "x": -23.5,
+   "y": 11.5,
+   "direction": "east"
+  },
+  {
+   "name": "transport-belt",
+   "x": -22.5,
+   "y": 11.5,
+   "direction": "east"
+  },
+  {
+   "name": "transport-belt",
+   "x": -21.5,
+   "y": 11.5,
+   "direction": "east"
+  },
+  {
+   "name": "transport-belt",
+   "x": -20.5,
+   "y": 11.5,
+   "direction": "east"
+  },
+  {
+   "name": "transport-belt",
+   "x": -19.5,
+   "y": 11.5,
+   "direction": "east"
+  },
+  {
+   "name": "transport-belt",
+   "x": -18.5,
+   "y": 11.5,
+   "direction": "east"
+  },
+  {
+   "name": "transport-belt",
+   "x": -17.5,
+   "y": 11.5,
+   "direction": "east"
+  },
+  {
+   "name": "transport-belt",
+   "x": -16.5,
+   "y": 11.5,
+   "direction": "east"
+  },
+  {
+   "name": "transport-belt",
+   "x": -15.5,
+   "y": 11.5,
+   "direction": "east"
+  },
+  {
+   "name": "transport-belt",
+   "x": -14.5,
+   "y": 11.5,
+   "direction": "east"
+  },
+  {
+   "name": "transport-belt",
+   "x": -13.5,
+   "y": 11.5,
+   "direction": "east"
+  },
+  {
+   "name": "transport-belt",
+   "x": -12.5,
+   "y": 11.5,
+   "direction": "east"
+  },
+  {
+   "name": "underground-belt",
+   "x": -11.5,
+   "y": 11.5,
+   "direction": "east",
+   "type": "input"
+  },
+  {
+   "name": "underground-belt",
+   "x": -8.5,
+   "y": 11.5,
+   "direction": "east",
+   "type": "output"
+  },
+  {
+   "name": "transport-belt",
+   "x": -7.5,
+   "y": 11.5,
+   "direction": "east"
+  },
+  {
+   "name": "transport-belt",
+   "x": -6.5,
+   "y": 11.5,
+   "direction": "east"
+  },
+  {
+   "name": "transport-belt",
+   "x": -5.5,
+   "y": 11.5,
+   "direction": "east"
+  },
+  {
+   "name": "transport-belt",
+   "x": -4.5,
+   "y": 11.5,
+   "direction": "east"
+  },
+  {
+   "name": "transport-belt",
+   "x": -3.5,
+   "y": 11.5,
+   "direction": "east"
+  },
+  {
+   "name": "transport-belt",
+   "x": -2.5,
+   "y": 11.5,
+   "direction": "east"
+  },
+  {
+   "name": "transport-belt",
+   "x": -1.5,
+   "y": 11.5,
+   "direction": "east"
+  },
+  {
+   "name": "transport-belt",
+   "x": -0.5,
+   "y": 11.5,
+   "direction": "east"
+  },
+  {
+   "name": "underground-belt",
+   "x": 0.5,
+   "y": 11.5,
+   "direction": "east",
+   "type": "input"
+  },
+  {
+   "name": "underground-belt",
+   "x": 2.5,
+   "y": 11.5,
+   "direction": "east",
+   "type": "output"
+  },
+  {
+   "name": "transport-belt",
+   "x": 3.5,
+   "y": 11.5,
+   "direction": "east"
+  },
+  {
+   "name": "transport-belt",
+   "x": 4.5,
+   "y": 11.5,
+   "direction": "east"
+  },
+  {
+   "name": "transport-belt",
+   "x": 5.5,
+   "y": 11.5,
+   "direction": "east"
+  },
+  {
+   "name": "transport-belt",
+   "x": 6.5,
+   "y": 11.5,
+   "direction": "east"
+  },
+  {
+   "name": "transport-belt",
+   "x": 7.5,
+   "y": 11.5,
+   "direction": "south"
+  },
+  {
+   "name": "transport-belt",
+   "x": -47.5,
+   "y": -29.5,
+   "direction": "south"
+  },
+  {
+   "name": "transport-belt",
+   "x": -47.5,
+   "y": -28.5,
+   "direction": "south"
+  },
+  {
+   "name": "transport-belt",
+   "x": -47.5,
+   "y": -27.5,
+   "direction": "south"
+  },
+  {
+   "name": "transport-belt",
+   "x": -47.5,
+   "y": -26.5,
+   "direction": "south"
+  },
+  {
+   "name": "transport-belt",
+   "x": -47.5,
+   "y": -25.5,
+   "direction": "south"
+  },
+  {
+   "name": "transport-belt",
+   "x": -47.5,
+   "y": -24.5,
+   "direction": "south"
+  },
+  {
+   "name": "transport-belt",
+   "x": -47.5,
+   "y": -23.5,
+   "direction": "south"
+  },
+  {
+   "name": "transport-belt",
+   "x": -47.5,
+   "y": -22.5,
+   "direction": "south"
+  },
+  {
+   "name": "transport-belt",
+   "x": -47.5,
+   "y": -21.5,
+   "direction": "south"
+  },
+  {
+   "name": "transport-belt",
+   "x": -47.5,
+   "y": -20.5,
+   "direction": "south"
+  },
+  {
+   "name": "transport-belt",
+   "x": -47.5,
+   "y": -19.5,
+   "direction": "south"
+  },
+  {
+   "name": "transport-belt",
+   "x": -47.5,
+   "y": -18.5,
+   "direction": "south"
+  },
+  {
+   "name": "transport-belt",
+   "x": -47.5,
+   "y": -17.5,
+   "direction": "south"
+  },
+  {
+   "name": "underground-belt",
+   "x": -47.5,
+   "y": -16.5,
+   "direction": "south",
+   "type": "input"
+  },
+  {
+   "name": "underground-belt",
+   "x": -47.5,
+   "y": -14.5,
+   "direction": "south",
+   "type": "output"
+  },
+  {
+   "name": "transport-belt",
+   "x": -47.5,
+   "y": -13.5,
+   "direction": "south"
+  },
+  {
+   "name": "transport-belt",
+   "x": -47.5,
+   "y": -12.5,
+   "direction": "south"
+  },
+  {
+   "name": "transport-belt",
+   "x": -47.5,
+   "y": -11.5,
+   "direction": "south"
+  },
+  {
+   "name": "transport-belt",
+   "x": -47.5,
+   "y": -10.5,
+   "direction": "south"
+  },
+  {
+   "name": "transport-belt",
+   "x": -47.5,
+   "y": -9.5,
+   "direction": "south"
+  },
+  {
+   "name": "transport-belt",
+   "x": -47.5,
+   "y": -8.5,
+   "direction": "south"
+  },
+  {
+   "name": "transport-belt",
+   "x": -47.5,
+   "y": -7.5,
+   "direction": "south"
+  },
+  {
+   "name": "transport-belt",
+   "x": -47.5,
+   "y": -6.5,
+   "direction": "south"
+  },
+  {
+   "name": "transport-belt",
+   "x": -47.5,
+   "y": -5.5,
+   "direction": "south"
+  },
+  {
+   "name": "transport-belt",
+   "x": -47.5,
+   "y": -4.5,
+   "direction": "south"
+  },
+  {
+   "name": "transport-belt",
+   "x": -47.5,
+   "y": -3.5,
+   "direction": "south"
+  },
+  {
+   "name": "transport-belt",
+   "x": -47.5,
+   "y": -2.5,
+   "direction": "south"
+  },
+  {
+   "name": "transport-belt",
+   "x": -47.5,
+   "y": -1.5,
+   "direction": "south"
+  },
+  {
+   "name": "transport-belt",
+   "x": -47.5,
+   "y": -0.5,
+   "direction": "south"
+  },
+  {
+   "name": "transport-belt",
+   "x": -47.5,
+   "y": 0.5,
+   "direction": "south"
+  },
+  {
+   "name": "transport-belt",
+   "x": -47.5,
+   "y": 1.5,
+   "direction": "south"
+  },
+  {
+   "name": "transport-belt",
+   "x": -47.5,
+   "y": 2.5,
+   "direction": "south"
+  },
+  {
+   "name": "transport-belt",
+   "x": -47.5,
+   "y": 3.5,
+   "direction": "south"
+  },
+  {
+   "name": "transport-belt",
+   "x": -47.5,
+   "y": 4.5,
+   "direction": "south"
+  },
+  {
+   "name": "transport-belt",
+   "x": -47.5,
+   "y": 5.5,
+   "direction": "south"
+  },
+  {
+   "name": "underground-belt",
+   "x": -47.5,
+   "y": 6.5,
+   "direction": "south",
+   "type": "input"
+  },
+  {
+   "name": "underground-belt",
+   "x": -47.5,
+   "y": 8.5,
+   "direction": "south",
+   "type": "output"
+  },
+  {
+   "name": "transport-belt",
+   "x": -47.5,
+   "y": 9.5,
+   "direction": "south"
+  },
+  {
+   "name": "transport-belt",
+   "x": -47.5,
+   "y": 10.5,
+   "direction": "south"
+  },
+  {
+   "name": "transport-belt",
+   "x": -47.5,
+   "y": 11.5,
+   "direction": "south"
+  },
+  {
+   "name": "underground-belt",
+   "x": -47.5,
+   "y": 12.5,
+   "direction": "east",
+   "type": "input"
+  },
+  {
+   "name": "underground-belt",
+   "x": -42.5,
+   "y": 12.5,
+   "direction": "east",
+   "type": "output"
+  },
+  {
+   "name": "transport-belt",
+   "x": -41.5,
+   "y": 12.5,
+   "direction": "east"
+  },
+  {
+   "name": "transport-belt",
+   "x": -40.5,
+   "y": 12.5,
+   "direction": "east"
+  },
+  {
+   "name": "transport-belt",
+   "x": -39.5,
+   "y": 12.5,
+   "direction": "east"
+  },
+  {
+   "name": "transport-belt",
+   "x": -38.5,
+   "y": 12.5,
+   "direction": "east"
+  },
+  {
+   "name": "transport-belt",
+   "x": -37.5,
+   "y": 12.5,
+   "direction": "east"
+  },
+  {
+   "name": "underground-belt",
+   "x": -36.5,
+   "y": 12.5,
+   "direction": "east",
+   "type": "input"
+  },
+  {
+   "name": "underground-belt",
+   "x": -34.5,
+   "y": 12.5,
+   "direction": "east",
+   "type": "output"
+  },
+  {
+   "name": "underground-belt",
+   "x": -33.5,
+   "y": 12.5,
+   "direction": "east",
+   "type": "input"
+  },
+  {
+   "name": "underground-belt",
+   "x": -31.5,
+   "y": 12.5,
+   "direction": "east",
+   "type": "output"
+  },
+  {
+   "name": "transport-belt",
+   "x": -30.5,
+   "y": 12.5,
+   "direction": "east"
+  },
+  {
+   "name": "transport-belt",
+   "x": -29.5,
+   "y": 12.5,
+   "direction": "east"
+  },
+  {
+   "name": "transport-belt",
+   "x": -28.5,
+   "y": 12.5,
+   "direction": "east"
+  },
+  {
+   "name": "transport-belt",
+   "x": -27.5,
+   "y": 12.5,
+   "direction": "east"
+  },
+  {
+   "name": "transport-belt",
+   "x": -26.5,
+   "y": 12.5,
+   "direction": "east"
+  },
+  {
+   "name": "transport-belt",
+   "x": -25.5,
+   "y": 12.5,
+   "direction": "east"
+  },
+  {
+   "name": "transport-belt",
+   "x": -24.5,
+   "y": 12.5,
+   "direction": "east"
+  },
+  {
+   "name": "transport-belt",
+   "x": -23.5,
+   "y": 12.5,
+   "direction": "east"
+  },
+  {
+   "name": "transport-belt",
+   "x": -22.5,
+   "y": 12.5,
+   "direction": "east"
+  },
+  {
+   "name": "transport-belt",
+   "x": -21.5,
+   "y": 12.5,
+   "direction": "east"
+  },
+  {
+   "name": "transport-belt",
+   "x": -20.5,
+   "y": 12.5,
+   "direction": "east"
+  },
+  {
+   "name": "transport-belt",
+   "x": -19.5,
+   "y": 12.5,
+   "direction": "east"
+  },
+  {
+   "name": "transport-belt",
+   "x": -18.5,
+   "y": 12.5,
+   "direction": "east"
+  },
+  {
+   "name": "transport-belt",
+   "x": -17.5,
+   "y": 12.5,
+   "direction": "east"
+  },
+  {
+   "name": "transport-belt",
+   "x": -16.5,
+   "y": 12.5,
+   "direction": "east"
+  },
+  {
+   "name": "transport-belt",
+   "x": -15.5,
+   "y": 12.5,
+   "direction": "east"
+  },
+  {
+   "name": "transport-belt",
+   "x": -14.5,
+   "y": 12.5,
+   "direction": "east"
+  },
+  {
+   "name": "transport-belt",
+   "x": -13.5,
+   "y": 12.5,
+   "direction": "east"
+  },
+  {
+   "name": "transport-belt",
+   "x": -12.5,
+   "y": 12.5,
+   "direction": "east"
+  },
+  {
+   "name": "underground-belt",
+   "x": -11.5,
+   "y": 12.5,
+   "direction": "east",
+   "type": "input"
+  },
+  {
+   "name": "underground-belt",
+   "x": -8.5,
+   "y": 12.5,
+   "direction": "east",
+   "type": "output"
+  },
+  {
+   "name": "transport-belt",
+   "x": -7.5,
+   "y": 12.5,
+   "direction": "east"
+  },
+  {
+   "name": "transport-belt",
+   "x": -6.5,
+   "y": 12.5,
+   "direction": "east"
+  },
+  {
+   "name": "transport-belt",
+   "x": -5.5,
+   "y": 12.5,
+   "direction": "east"
+  },
+  {
+   "name": "transport-belt",
+   "x": -4.5,
+   "y": 12.5,
+   "direction": "east"
+  },
+  {
+   "name": "transport-belt",
+   "x": -3.5,
+   "y": 12.5,
+   "direction": "east"
+  },
+  {
+   "name": "transport-belt",
+   "x": -2.5,
+   "y": 12.5,
+   "direction": "east"
+  },
+  {
+   "name": "transport-belt",
+   "x": -1.5,
+   "y": 12.5,
+   "direction": "east"
+  },
+  {
+   "name": "transport-belt",
+   "x": -0.5,
+   "y": 12.5,
+   "direction": "east"
+  },
+  {
+   "name": "underground-belt",
+   "x": 0.5,
+   "y": 12.5,
+   "direction": "east",
+   "type": "input"
+  },
+  {
+   "name": "underground-belt",
+   "x": 2.5,
+   "y": 12.5,
+   "direction": "east",
+   "type": "output"
+  },
+  {
+   "name": "transport-belt",
+   "x": 3.5,
+   "y": 12.5,
+   "direction": "east"
+  },
+  {
+   "name": "transport-belt",
+   "x": 4.5,
+   "y": 12.5,
+   "direction": "east"
+  },
+  {
+   "name": "transport-belt",
+   "x": 5.5,
+   "y": 12.5,
+   "direction": "south"
+  },
+  {
+   "name": "splitter",
+   "x": 20.5,
+   "y": 8,
+   "direction": "east"
+  },
+  {
+   "name": "transport-belt",
+   "x": 21.5,
+   "y": 8.5,
+   "direction": "south"
+  },
+  {
+   "name": "splitter",
+   "x": -10,
+   "y": 44.5,
+   "direction": "south"
+  },
+  {
+   "name": "transport-belt",
+   "x": -10.5,
+   "y": 45.5,
+   "direction": "east"
+  },
+  {
+   "name": "transport-belt",
+   "x": -9.5,
+   "y": 45.5,
+   "direction": "east"
+  },
+  {
+   "name": "transport-belt",
+   "x": -8.5,
+   "y": 45.5,
+   "direction": "east"
+  },
+  {
+   "name": "transport-belt",
+   "x": -7.5,
+   "y": 45.5,
+   "direction": "east"
+  },
+  {
+   "name": "transport-belt",
+   "x": -6.5,
+   "y": 45.5,
+   "direction": "east"
+  },
+  {
+   "name": "transport-belt",
+   "x": -5.5,
+   "y": 45.5,
+   "direction": "east"
+  },
+  {
+   "name": "transport-belt",
+   "x": -4.5,
+   "y": 45.5,
+   "direction": "east"
+  },
+  {
+   "name": "transport-belt",
+   "x": -3.5,
+   "y": 45.5,
+   "direction": "east"
+  },
+  {
+   "name": "transport-belt",
+   "x": -2.5,
+   "y": 45.5,
+   "direction": "east"
+  },
+  {
+   "name": "transport-belt",
+   "x": -1.5,
+   "y": 45.5,
+   "direction": "east"
+  },
+  {
+   "name": "transport-belt",
+   "x": -0.5,
+   "y": 45.5,
+   "direction": "east"
+  },
+  {
+   "name": "underground-belt",
+   "x": 0.5,
+   "y": 45.5,
+   "direction": "east",
+   "type": "input"
+  },
+  {
+   "name": "underground-belt",
+   "x": 2.5,
+   "y": 45.5,
+   "direction": "east",
+   "type": "output"
+  },
+  {
+   "name": "transport-belt",
+   "x": 3.5,
+   "y": 45.5,
+   "direction": "south"
+  }
+ ],
+ "verify": {
+  "placed": 157,
+  "failed": [
+   {
+    "index": 2,
+    "name": "underground-belt",
+    "x": -44.5,
+    "y": 10.5,
+    "reason": "not researched yet (no enabled recipe produces 'underground-belt')"
+   },
+   {
+    "index": 3,
+    "name": "underground-belt",
+    "x": -42.5,
+    "y": 10.5,
+    "reason": "not researched yet (no enabled recipe produces 'underground-belt')"
+   },
+   {
+    "index": 9,
+    "name": "underground-belt",
+    "x": -36.5,
+    "y": 10.5,
+    "reason": "not researched yet (no enabled recipe produces 'underground-belt')"
+   },
+   {
+    "index": 10,
+    "name": "underground-belt",
+    "x": -34.5,
+    "y": 10.5,
+    "reason": "not researched yet (no enabled recipe produces 'underground-belt')"
+   },
+   {
+    "index": 33,
+    "name": "underground-belt",
+    "x": -11.5,
+    "y": 10.5,
+    "reason": "not researched yet (no enabled recipe produces 'underground-belt')"
+   },
+   {
+    "index": 34,
+    "name": "underground-belt",
+    "x": -8.5,
+    "y": 10.5,
+    "reason": "not researched yet (no enabled recipe produces 'underground-belt')"
+   },
+   {
+    "index": 43,
+    "name": "underground-belt",
+    "x": 0.5,
+    "y": 10.5,
+    "reason": "not researched yet (no enabled recipe produces 'underground-belt')"
+   },
+   {
+    "index": 44,
+    "name": "underground-belt",
+    "x": 2.5,
+    "y": 10.5,
+    "reason": "not researched yet (no enabled recipe produces 'underground-belt')"
+   },
+   {
+    "index": 52,
+    "name": "splitter",
+    "x": -35,
+    "y": 10.5,
+    "reason": "not researched yet (no enabled recipe produces 'splitter')"
+   },
+   {
+    "index": 57,
+    "name": "underground-belt",
+    "x": -30.5,
+    "y": 11.5,
+    "reason": "not researched yet (no enabled recipe produces 'underground-belt')"
+   },
+   {
+    "index": 58,
+    "name": "underground-belt",
+    "x": -28.5,
+    "y": 11.5,
+    "reason": "not researched yet (no enabled recipe produces 'underground-belt')"
+   },
+   {
+    "index": 75,
+    "name": "underground-belt",
+    "x": -11.5,
+    "y": 11.5,
+    "reason": "not researched yet (no enabled recipe produces 'underground-belt')"
+   },
+   {
+    "index": 76,
+    "name": "underground-belt",
+    "x": -8.5,
+    "y": 11.5,
+    "reason": "not researched yet (no enabled recipe produces 'underground-belt')"
+   },
+   {
+    "index": 85,
+    "name": "underground-belt",
+    "x": 0.5,
+    "y": 11.5,
+    "reason": "not researched yet (no enabled recipe produces 'underground-belt')"
+   },
+   {
+    "index": 86,
+    "name": "underground-belt",
+    "x": 2.5,
+    "y": 11.5,
+    "reason": "not researched yet (no enabled recipe produces 'underground-belt')"
+   },
+   {
+    "index": 92,
+    "name": "transport-belt",
+    "x": -47.5,
+    "y": -29.5,
+    "reason": "placement failed"
+   },
+   {
+    "index": 105,
+    "name": "underground-belt",
+    "x": -47.5,
+    "y": -16.5,
+    "reason": "not researched yet (no enabled recipe produces 'underground-belt')"
+   },
+   {
+    "index": 106,
+    "name": "underground-belt",
+    "x": -47.5,
+    "y": -14.5,
+    "reason": "not researched yet (no enabled recipe produces 'underground-belt')"
+   },
+   {
+    "index": 127,
+    "name": "underground-belt",
+    "x": -47.5,
+    "y": 6.5,
+    "reason": "not researched yet (no enabled recipe produces 'underground-belt')"
+   },
+   {
+    "index": 128,
+    "name": "underground-belt",
+    "x": -47.5,
+    "y": 8.5,
+    "reason": "not researched yet (no enabled recipe produces 'underground-belt')"
+   },
+   {
+    "index": 132,
+    "name": "underground-belt",
+    "x": -47.5,
+    "y": 12.5,
+    "reason": "not researched yet (no enabled recipe produces 'underground-belt')"
+   },
+   {
+    "index": 133,
+    "name": "underground-belt",
+    "x": -42.5,
+    "y": 12.5,
+    "reason": "not researched yet (no enabled recipe produces 'underground-belt')"
+   },
+   {
+    "index": 139,
+    "name": "underground-belt",
+    "x": -36.5,
+    "y": 12.5,
+    "reason": "not researched yet (no enabled recipe produces 'underground-belt')"
+   },
+   {
+    "index": 140,
+    "name": "underground-belt",
+    "x": -34.5,
+    "y": 12.5,
+    "reason": "not researched yet (no enabled recipe produces 'underground-belt')"
+   },
+   {
+    "index": 141,
+    "name": "underground-belt",
+    "x": -33.5,
+    "y": 12.5,
+    "reason": "not researched yet (no enabled recipe produces 'underground-belt')"
+   },
+   {
+    "index": 142,
+    "name": "underground-belt",
+    "x": -31.5,
+    "y": 12.5,
+    "reason": "not researched yet (no enabled recipe produces 'underground-belt')"
+   },
+   {
+    "index": 162,
+    "name": "underground-belt",
+    "x": -11.5,
+    "y": 12.5,
+    "reason": "not researched yet (no enabled recipe produces 'underground-belt')"
+   },
+   {
+    "index": 163,
+    "name": "underground-belt",
+    "x": -8.5,
+    "y": 12.5,
+    "reason": "not researched yet (no enabled recipe produces 'underground-belt')"
+   },
+   {
+    "index": 172,
+    "name": "underground-belt",
+    "x": 0.5,
+    "y": 12.5,
+    "reason": "not researched yet (no enabled recipe produces 'underground-belt')"
+   },
+   {
+    "index": 173,
+    "name": "underground-belt",
+    "x": 2.5,
+    "y": 12.5,
+    "reason": "not researched yet (no enabled recipe produces 'underground-belt')"
+   },
+   {
+    "index": 177,
+    "name": "splitter",
+    "x": 20.5,
+    "y": 8,
+    "reason": "not researched yet (no enabled recipe produces 'splitter')"
+   },
+   {
+    "index": 179,
+    "name": "splitter",
+    "x": -10,
+    "y": 44.5,
+    "reason": "not researched yet (no enabled recipe produces 'splitter')"
+   },
+   {
+    "index": 191,
+    "name": "underground-belt",
+    "x": 0.5,
+    "y": 45.5,
+    "reason": "not researched yet (no enabled recipe produces 'underground-belt')"
+   },
+   {
+    "index": 192,
+    "name": "underground-belt",
+    "x": 2.5,
+    "y": 45.5,
+    "reason": "not researched yet (no enabled recipe produces 'underground-belt')"
+   }
+  ],
+  "already_placed": 2,
+  "tick": 116787,
+  "verified_at": "2026-07-13T00:02:14.025Z"
+ },
+ "as_of_tick": 116787
+}

@@ -1,0 +1,338 @@
+{
+ "source": "fix.js (migrated from /tmp)",
+ "ghosts": [
+  {
+   "name": "underground-belt",
+   "x": -36.5,
+   "y": 9.5,
+   "direction": "east",
+   "type": "input"
+  },
+  {
+   "name": "underground-belt",
+   "x": -31.5,
+   "y": 9.5,
+   "direction": "east",
+   "type": "output"
+  },
+  {
+   "name": "transport-belt",
+   "x": -30.5,
+   "y": 9.5,
+   "direction": "east"
+  },
+  {
+   "name": "transport-belt",
+   "x": -29.5,
+   "y": 9.5,
+   "direction": "east"
+  },
+  {
+   "name": "transport-belt",
+   "x": -28.5,
+   "y": 9.5,
+   "direction": "east"
+  },
+  {
+   "name": "transport-belt",
+   "x": -27.5,
+   "y": 9.5,
+   "direction": "east"
+  },
+  {
+   "name": "transport-belt",
+   "x": -26.5,
+   "y": 9.5,
+   "direction": "east"
+  },
+  {
+   "name": "transport-belt",
+   "x": -25.5,
+   "y": 9.5,
+   "direction": "east"
+  },
+  {
+   "name": "transport-belt",
+   "x": -24.5,
+   "y": 9.5,
+   "direction": "east"
+  },
+  {
+   "name": "transport-belt",
+   "x": -23.5,
+   "y": 9.5,
+   "direction": "east"
+  },
+  {
+   "name": "transport-belt",
+   "x": -22.5,
+   "y": 9.5,
+   "direction": "east"
+  },
+  {
+   "name": "transport-belt",
+   "x": -21.5,
+   "y": 9.5,
+   "direction": "east"
+  },
+  {
+   "name": "transport-belt",
+   "x": -20.5,
+   "y": 9.5,
+   "direction": "east"
+  },
+  {
+   "name": "transport-belt",
+   "x": -19.5,
+   "y": 9.5,
+   "direction": "east"
+  },
+  {
+   "name": "transport-belt",
+   "x": -18.5,
+   "y": 9.5,
+   "direction": "east"
+  },
+  {
+   "name": "transport-belt",
+   "x": -17.5,
+   "y": 9.5,
+   "direction": "east"
+  },
+  {
+   "name": "transport-belt",
+   "x": -16.5,
+   "y": 9.5,
+   "direction": "east"
+  },
+  {
+   "name": "transport-belt",
+   "x": -15.5,
+   "y": 9.5,
+   "direction": "east"
+  },
+  {
+   "name": "transport-belt",
+   "x": -14.5,
+   "y": 9.5,
+   "direction": "east"
+  },
+  {
+   "name": "transport-belt",
+   "x": -13.5,
+   "y": 9.5,
+   "direction": "east"
+  },
+  {
+   "name": "transport-belt",
+   "x": -12.5,
+   "y": 9.5,
+   "direction": "east"
+  },
+  {
+   "name": "underground-belt",
+   "x": -11.5,
+   "y": 9.5,
+   "direction": "east",
+   "type": "input"
+  },
+  {
+   "name": "underground-belt",
+   "x": -8.5,
+   "y": 9.5,
+   "direction": "east",
+   "type": "output"
+  },
+  {
+   "name": "transport-belt",
+   "x": -7.5,
+   "y": 9.5,
+   "direction": "east"
+  },
+  {
+   "name": "transport-belt",
+   "x": -6.5,
+   "y": 9.5,
+   "direction": "east"
+  },
+  {
+   "name": "transport-belt",
+   "x": -5.5,
+   "y": 9.5,
+   "direction": "east"
+  },
+  {
+   "name": "transport-belt",
+   "x": -4.5,
+   "y": 9.5,
+   "direction": "east"
+  },
+  {
+   "name": "transport-belt",
+   "x": -3.5,
+   "y": 9.5,
+   "direction": "east"
+  },
+  {
+   "name": "transport-belt",
+   "x": -2.5,
+   "y": 9.5,
+   "direction": "east"
+  },
+  {
+   "name": "transport-belt",
+   "x": -1.5,
+   "y": 9.5,
+   "direction": "east"
+  },
+  {
+   "name": "transport-belt",
+   "x": -0.5,
+   "y": 9.5,
+   "direction": "east"
+  },
+  {
+   "name": "underground-belt",
+   "x": 0.5,
+   "y": 9.5,
+   "direction": "east",
+   "type": "input"
+  },
+  {
+   "name": "underground-belt",
+   "x": 2.5,
+   "y": 9.5,
+   "direction": "east",
+   "type": "output"
+  },
+  {
+   "name": "transport-belt",
+   "x": 3.5,
+   "y": 9.5,
+   "direction": "east"
+  },
+  {
+   "name": "transport-belt",
+   "x": 4.5,
+   "y": 9.5,
+   "direction": "east"
+  },
+  {
+   "name": "transport-belt",
+   "x": 5.5,
+   "y": 9.5,
+   "direction": "east"
+  },
+  {
+   "name": "transport-belt",
+   "x": 6.5,
+   "y": 9.5,
+   "direction": "east"
+  },
+  {
+   "name": "transport-belt",
+   "x": 7.5,
+   "y": 9.5,
+   "direction": "east"
+  },
+  {
+   "name": "transport-belt",
+   "x": 8.5,
+   "y": 9.5,
+   "direction": "east"
+  },
+  {
+   "name": "transport-belt",
+   "x": 9.5,
+   "y": 9.5,
+   "direction": "south"
+  },
+  {
+   "name": "transport-belt",
+   "x": 9.5,
+   "y": 10.5,
+   "direction": "south"
+  },
+  {
+   "name": "assembling-machine-1",
+   "x": 12.5,
+   "y": 67.5,
+   "recipe": "stone-wall"
+  },
+  {
+   "name": "inserter",
+   "x": 10.5,
+   "y": 67.5,
+   "direction": "west"
+  },
+  {
+   "name": "inserter",
+   "x": 12.5,
+   "y": 69.5,
+   "direction": "north"
+  },
+  {
+   "name": "transport-belt",
+   "x": 12.5,
+   "y": 70.5,
+   "direction": "east"
+  }
+ ],
+ "verify": {
+  "placed": 38,
+  "failed": [
+   {
+    "index": 1,
+    "name": "underground-belt",
+    "x": -36.5,
+    "y": 9.5,
+    "reason": "not researched yet (no enabled recipe produces 'underground-belt')"
+   },
+   {
+    "index": 2,
+    "name": "underground-belt",
+    "x": -31.5,
+    "y": 9.5,
+    "reason": "not researched yet (no enabled recipe produces 'underground-belt')"
+   },
+   {
+    "index": 22,
+    "name": "underground-belt",
+    "x": -11.5,
+    "y": 9.5,
+    "reason": "not researched yet (no enabled recipe produces 'underground-belt')"
+   },
+   {
+    "index": 23,
+    "name": "underground-belt",
+    "x": -8.5,
+    "y": 9.5,
+    "reason": "not researched yet (no enabled recipe produces 'underground-belt')"
+   },
+   {
+    "index": 32,
+    "name": "underground-belt",
+    "x": 0.5,
+    "y": 9.5,
+    "reason": "not researched yet (no enabled recipe produces 'underground-belt')"
+   },
+   {
+    "index": 33,
+    "name": "underground-belt",
+    "x": 2.5,
+    "y": 9.5,
+    "reason": "not researched yet (no enabled recipe produces 'underground-belt')"
+   },
+   {
+    "index": 42,
+    "name": "assembling-machine-1",
+    "x": 12.5,
+    "y": 67.5,
+    "reason": "not researched yet (no enabled recipe produces 'assembling-machine-1')"
+   }
+  ],
+  "tick": 116786,
+  "verified_at": "2026-07-13T00:02:13.999Z"
+ },
+ "as_of_tick": 116786
+}

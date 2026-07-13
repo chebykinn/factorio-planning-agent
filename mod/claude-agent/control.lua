@@ -881,6 +881,27 @@ local function mark_dirty(entity)
   storage.dirty_cells[key] = game.tick
 end
 
+-- journal world changes for the daemon's continuous file-sync. Entries carry
+-- their source so the syncer can ignore the agent's own scripted ghost churn.
+local function journal(action, entity, source)
+  if not (entity and entity.valid) then return end
+  local t = entity.type
+  if t == "character" or t == "resource" or t == "tile-ghost" then return end
+  storage.change_journal = storage.change_journal or {}
+  local rec = {
+    a = action,
+    n = t == "entity-ghost" and entity.ghost_name or entity.name,
+    x = entity.position.x,
+    y = entity.position.y,
+    d = entity.direction,
+    t = game.tick,
+    by = source,
+  }
+  if t == "entity-ghost" then rec.g = true end
+  table.insert(storage.change_journal, rec)
+  if #storage.change_journal > 2000 then table.remove(storage.change_journal, 1) end
+end
+
 local TOOLS = {}
 
 function TOOLS.get_player(args)
@@ -2241,6 +2262,11 @@ remote.add_interface("claude-agent", {
   delete_chat_debug = function(chat_id)
     delete_chat(tostring(chat_id))
   end,
+  drain_changes = function()
+    local out = storage.change_journal or {}
+    storage.change_journal = {}
+    rcon.print(helpers.table_to_json({ changes = out }))
+  end,
   log_size = function()
     local chats = {}
     for _, cid in ipairs(storage.chat_order) do
@@ -2495,26 +2521,40 @@ local function apply_schedule_tags(event)
   if not ok then log("[claude-agent] schedule apply failed: " .. tostring(err)) end
 end
 
-for _, ev in pairs({
-  defines.events.on_built_entity,
-  defines.events.on_robot_built_entity,
-  defines.events.script_raised_built,
-  defines.events.script_raised_revive,
-}) do
+local BUILD_SOURCES = {
+  [defines.events.on_built_entity] = "player",
+  [defines.events.on_robot_built_entity] = "robot",
+  [defines.events.script_raised_built] = "script",
+  [defines.events.script_raised_revive] = "robot", -- revives are executed plans
+}
+for ev, src in pairs(BUILD_SOURCES) do
   script.on_event(ev, function(e)
-    mark_dirty(e.entity or e.created_entity)
+    local ent = e.entity or e.created_entity
+    mark_dirty(ent)
+    journal("add", ent, src)
     apply_schedule_tags(e)
   end)
 end
-for _, ev in pairs({
-  defines.events.on_entity_died,
-  defines.events.script_raised_destroy,
-}) do
-  script.on_event(ev, function(e) mark_dirty(e.entity or e.created_entity) end)
-end
-script.on_event(defines.events.on_player_mined_entity, function(e) mark_dirty(e.entity) end)
-script.on_event(defines.events.on_robot_mined_entity, function(e) mark_dirty(e.entity) end)
-script.on_event(defines.events.on_player_rotated_entity, function(e) mark_dirty(e.entity) end)
+script.on_event(defines.events.on_entity_died, function(e)
+  mark_dirty(e.entity)
+  journal("remove", e.entity, "died")
+end)
+script.on_event(defines.events.script_raised_destroy, function(e)
+  mark_dirty(e.entity)
+  journal("remove", e.entity, "script")
+end)
+script.on_event(defines.events.on_player_mined_entity, function(e)
+  mark_dirty(e.entity)
+  journal("remove", e.entity, "player")
+end)
+script.on_event(defines.events.on_robot_mined_entity, function(e)
+  mark_dirty(e.entity)
+  journal("remove", e.entity, "robot")
+end)
+script.on_event(defines.events.on_player_rotated_entity, function(e)
+  mark_dirty(e.entity)
+  journal("rotate", e.entity, "player")
+end)
 
 script.on_event(defines.events.on_player_created, function(event)
   local player = game.get_player(event.player_index)

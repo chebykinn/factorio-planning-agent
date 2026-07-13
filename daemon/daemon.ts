@@ -12,7 +12,7 @@
 //
 // Env: RCON_HOST, RCON_PORT, RCON_PASS (required), POLL_MS, FLUSH_MS.
 
-import { mkdirSync, readFileSync, writeFileSync, existsSync, realpathSync } from "node:fs";
+import { mkdirSync, readFileSync, writeFileSync, existsSync, realpathSync, readdirSync, watch, appendFileSync, statSync } from "node:fs";
 import { homedir } from "node:os";
 import path from "node:path";
 import {
@@ -233,7 +233,7 @@ Key habits:
 
 PERSISTENT FACTORY NOTES — your working directory survives across turns and sessions; use it as your model of the factory instead of re-scanning the world every turn:
 - Keep one file per construction in state/ (e.g. state/iron-smelting-west.json, state/main-bus.md): what it is, every entity with name/x/y/direction, throughput numbers, design decisions, open TODOs. Save the layout JSON you generate for place_ghosts — it IS the record.
-- Returning to prior work: read your state file FIRST, then verify with ONE scan of that area and diff against the file (the player edits the world between turns) — update the file with what changed instead of rebuilding your understanding from scratch.
+- The world auto-syncs into the files within seconds: player/bot changes update matching entries in place (see the file's sync_log) and unclaimed changes land in state/world/region files you can adopt. Read your file at turn start and trust it; re-scan only for new detail. Files may change between reads — re-read before big edits; split contended files or escalate to the player.
 - state/ is shared by all chats: check it (ls state/) before claiming space another agent already used. Keep files grep-friendly plain text/JSON.
 
 Keep large outputs out of the conversation:
@@ -246,7 +246,7 @@ Phases for a build request:
 1. RATES: get_rates for the production chain; state machine/belt counts in one or two sentences.
 2. SPACE: get_occupancy to find a free rectangle; annotate its boundary (a note with w/h draws a box) so the player sees where you intend to build; ask via AskUserQuestion only if placement is genuinely ambiguous.
 3. DEPENDENCIES: trace_entity / trace_belt / find_entities to pin down where inputs come from and where outputs go. Say what you found in a sentence.
-4. PLACE declaratively: state/<construction>.json IS the desired state and place_ghosts -f converges the world to it — missing ghosts get placed, deleted entries get removed (removals are listed; --dry shows would_remove first). Loop: edit file -> --dry -> inspect failures + would_remove -> apply -> write returned tick into as_of_tick. STALE LAYOUT = world changed under you: re-read the area, update the file, re-apply.
+4. PLACE by EDITING THE FILE: saving state/<construction>.json auto-applies it within ~1s and writes the result into its verify field — read verify after every edit and fix what it reports (as_of_tick refreshes automatically on success). Lint without applying: ./factorio-tool lint [file] (full dry-run). Drafts: auto_apply:false. STALE LAYOUT in verify = world changed under you: re-read the area, update the file, save again.
 5. CONNECT last (belts, inserters, poles), then a final verification scan and a short summary.
 Emitting text between steps is mandatory — it flushes your reasoning, keeps each turn small, and streams progress into the chat.
 
@@ -840,12 +840,255 @@ await attach(true);
 
 setInterval(() => void pollOnce(), POLL_MS);
 setInterval(() => void flushOnce(), FLUSH_MS);
+
+// ---------------------------------------------------------------------------
+// continuous world -> file sync: every in-game change (journaled by the mod)
+// is filed into the state file that claims that entity, or into a
+// coordinate-keyed region file under state/world/ for unclaimed territory.
+// Reality wins: a player removing an entity drops the matching entry from its
+// construction file. Agents rename/adopt region files as they see fit.
+// ---------------------------------------------------------------------------
+
+interface WorldChange {
+  a: "add" | "remove" | "rotate";
+  n: string;
+  x: number;
+  y: number;
+  d?: number;
+  t: number;
+  by: string;
+  g?: boolean;
+}
+
+const STATE_DIR = path.join(WORKSPACE, "state");
+const WORLD_DIR = path.join(STATE_DIR, "world");
+mkdirSync(WORLD_DIR, { recursive: true });
+
+function listStateFiles(): string[] {
+  const out: string[] = [];
+  const walk = (dir: string) => {
+    for (const f of readdirSync(dir, { withFileTypes: true })) {
+      const p = path.join(dir, f.name);
+      if (f.isDirectory()) {
+        if (f.name !== "annotations" && f.name !== "scans") walk(p);
+      } else if (f.name.endsWith(".json")) out.push(p);
+    }
+  };
+  try {
+    walk(STATE_DIR);
+  } catch {
+    /* no state dir yet */
+  }
+  return out;
+}
+
+type Entry = { name: string; x: number; y: number; direction?: number };
+function entryMatches(e: Entry, ch: WorldChange): boolean {
+  return e.name === ch.n && Math.abs(e.x - ch.x) <= 0.5 && Math.abs(e.y - ch.y) <= 0.5;
+}
+
+function regionFile(ch: WorldChange): string {
+  return path.join(WORLD_DIR, `region_${Math.floor(ch.x / 64)}_${Math.floor(ch.y / 64)}.json`);
+}
+
+function syncChangesToFiles(changes: WorldChange[]): void {
+  if (!changes.length) return;
+  const touched = new Map<string, any>();
+  const load = (p: string): any => {
+    if (touched.has(p)) return touched.get(p);
+    let data: any = null;
+    try {
+      data = JSON.parse(readFileSync(p, "utf8"));
+    } catch {
+      data = null;
+    }
+    touched.set(p, data);
+    return data;
+  };
+  const files = listStateFiles();
+  for (const ch of changes) {
+    if (ch.g && ch.by === "script") continue; // the agent's own ghost churn — construction files already cover it
+    // find the state file whose entries claim this entity
+    let ownerPath: string | null = null;
+    let ownerData: any = null;
+    for (const p of files) {
+      const data = load(p);
+      const list: Entry[] = data?.ghosts ?? data?.entities;
+      if (Array.isArray(list) && list.some((e) => entryMatches(e, ch))) {
+        ownerPath = p;
+        ownerData = data;
+        break;
+      }
+    }
+    if (ownerPath && ownerData) {
+      const key = ownerData.ghosts ? "ghosts" : "entities";
+      if (ch.a === "remove") {
+        ownerData[key] = ownerData[key].filter((e: Entry) => !entryMatches(e, ch));
+        ownerData.sync_log = [...(ownerData.sync_log ?? []), `removed ${ch.n} at (${ch.x},${ch.y}) by ${ch.by} tick ${ch.t}`].slice(-20);
+      } else if (ch.a === "rotate") {
+        for (const e of ownerData[key]) if (entryMatches(e, ch)) e.direction = ch.d;
+        ownerData.sync_log = [...(ownerData.sync_log ?? []), `rotated ${ch.n} at (${ch.x},${ch.y}) to ${ch.d} by ${ch.by} tick ${ch.t}`].slice(-20);
+      }
+      // adds matching an entry = the plan materializing; the file is already correct
+    } else if (!ch.g) {
+      // unclaimed real entity: mirror into its region file
+      const p = regionFile(ch);
+      let data = load(p) ?? { note: "auto-synced world mirror for this 64-tile region — rename/adopt entries into your construction files freely", entities: [] };
+      touched.set(p, data);
+      if (!Array.isArray(data.entities)) data.entities = [];
+      if (ch.a === "remove") {
+        data.entities = data.entities.filter((e: Entry) => !entryMatches(e, ch));
+      } else {
+        data.entities = data.entities.filter((e: Entry) => !entryMatches(e, ch));
+        data.entities.push({ name: ch.n, x: ch.x, y: ch.y, direction: ch.d });
+      }
+    } else if (ch.by === "player") {
+      // player-sketched ghost outside any plan: mirror as a ghost entry
+      const p = regionFile(ch);
+      let data = load(p) ?? { note: "auto-synced world mirror for this 64-tile region — rename/adopt entries into your construction files freely", entities: [] };
+      touched.set(p, data);
+      if (!Array.isArray(data.entities)) data.entities = [];
+      data.entities = data.entities.filter((e: Entry) => !entryMatches(e, ch));
+      if (ch.a !== "remove") data.entities.push({ name: ch.n, x: ch.x, y: ch.y, direction: ch.d, ghost: true } as any);
+    }
+  }
+  for (const [p, data] of touched) {
+    if (data == null) continue;
+    try {
+      selfWrite(p, data);
+    } catch (err) {
+      console.error("[sync] write failed:", p, err);
+    }
+  }
+}
+
+// writes made by the daemon itself — the watcher must not re-apply them
+const selfWrites = new Map<string, string>();
+function selfWrite(p: string, data: any): void {
+  const body = JSON.stringify(data, null, 1) + "\n";
+  selfWrites.set(p, body);
+  writeFileSync(p, body);
+}
+
+async function gameTool(name: string, args: unknown): Promise<any> {
+  const json = JSON.stringify({ name, args });
+  const res = await rcon.exec(`/silent-command remote.call("claude-agent","tool",${luaString(json)})`);
+  try {
+    return JSON.parse(res.trim());
+  } catch {
+    return { error: "unparseable game response: " + res.slice(0, 120) };
+  }
+}
+
+// -----------------------------------------------------------------------
+// auto-apply: editing a state file IS deployment. The watcher applies the
+// file within ~1s and writes the full result back into it as `verify` —
+// the immediate feedback loop: edit -> read verify -> fix. Opt out per
+// file with "auto_apply": false (drafts).
+// -----------------------------------------------------------------------
+const pendingApply = new Map<string, ReturnType<typeof setTimeout>>();
+
+function watchStateFiles(): void {
+  try {
+    watch(STATE_DIR, { recursive: true }, (_ev, fname) => {
+      if (!fname || !fname.toString().endsWith(".json")) return;
+      const rel = fname.toString();
+      if (rel.startsWith("world/") || rel.startsWith("scans/") || rel.startsWith("_")) return;
+      const p = path.join(STATE_DIR, rel);
+      clearTimeout(pendingApply.get(p));
+      pendingApply.set(p, setTimeout(() => void autoApply(p, rel), 800));
+    });
+    console.log("[verify] watching state/ — file edits auto-apply");
+  } catch (err) {
+    console.error("[verify] watch unavailable:", err);
+  }
+}
+
+async function autoApply(p: string, rel: string): Promise<void> {
+  if (!connected) return;
+  let raw: string;
+  try {
+    raw = readFileSync(p, "utf8");
+  } catch {
+    return; // deleted — deletions are not auto-applied; undeploy explicitly
+  }
+  if (selfWrites.get(p) === raw) return; // our own write echoing back
+  let data: any;
+  try {
+    data = JSON.parse(raw);
+  } catch (err) {
+    appendFileSync(path.join(STATE_DIR, "_verify.log"), `${new Date().toISOString()} ${rel}: INVALID JSON — ${String(err).slice(0, 120)}\n`);
+    return;
+  }
+  if (data && data.auto_apply === false) return;
+  const base = path.basename(rel, ".json");
+  try {
+    if (rel.startsWith("annotations/")) {
+      if (!Array.isArray(data.notes)) return;
+      const res = await gameTool("annotate", { ...data, owner: base, replace: true });
+      data.verify = { ...res, verified_at: new Date().toISOString() };
+      selfWrite(p, data);
+    } else if (Array.isArray(data.ghosts)) {
+      const args = { ...data, construction: base };
+      delete args.verify;
+      const res = await gameTool("place_ghosts", args);
+      data.verify = { ...res, verified_at: new Date().toISOString() };
+      if (res && !res.error && typeof res.tick === "number") data.as_of_tick = res.tick;
+      selfWrite(p, data);
+      const bad = res?.error || (Array.isArray(res?.failed) && res.failed.length > 0);
+      console.log(`[verify] ${rel}: ${res?.error ? "REFUSED" : `placed=${res?.placed ?? 0} failed=${Array.isArray(res?.failed) ? res.failed.length : 0}`}`);
+    }
+  } catch (err) {
+    appendFileSync(path.join(STATE_DIR, "_verify.log"), `${new Date().toISOString()} ${rel}: apply error — ${String(err).slice(0, 120)}\n`);
+  }
+}
+
+
+let draining = false;
+async function drainWorldChanges(): Promise<void> {
+  if (draining || !connected) return;
+  draining = true;
+  try {
+    const res = await rcon.exec('/silent-command remote.call("claude-agent","drain_changes")');
+    const data = JSON.parse(res.trim() || "{}") as { changes?: WorldChange[] };
+    if (Array.isArray(data.changes) && data.changes.length) {
+      syncChangesToFiles(data.changes);
+    }
+  } catch (err) {
+    console.error("[sync] drain error:", String(err).slice(0, 150));
+  } finally {
+    draining = false;
+  }
+}
+
+setInterval(() => void drainWorldChanges(), 2500);
+watchStateFiles();
+// reconciliation sweep: fs.watch can drop events (notably right after arming
+// on macOS) — every 30s, auto-apply any state file whose mtime moved since we
+// last processed it
+const seenMtimes = new Map<string, number>();
+setInterval(() => {
+  for (const p of listStateFiles()) {
+    const rel = path.relative(STATE_DIR, p);
+    if (rel.startsWith("world/") || rel.startsWith("scans/") || rel.startsWith("_") || rel.includes("/_")) continue;
+    let mt = 0;
+    try {
+      mt = statSync(p).mtimeMs;
+    } catch {
+      continue;
+    }
+    const prev = seenMtimes.get(p);
+    seenMtimes.set(p, mt);
+    if (prev !== undefined && mt > prev) void autoApply(p, rel);
+  }
+}, 5000);
+
 // stall watchdog: hung streaming connections produce no error and no output —
 // interrupt a turn that has been silent too long so the chat recovers itself
 const STALL_MS = Number(process.env.STALL_MS ?? 240000);
 setInterval(() => {
   for (const s of sessions.values()) s.checkStall(STALL_MS);
-}, 30000);
+}, 5000);
 // idle reaper: stop sessions with nothing to do — each one is a live CLI
 // subprocess. Conversations resume from their transcripts on the next message.
 const IDLE_STOP_MS = Number(process.env.IDLE_STOP_MS ?? 300000);

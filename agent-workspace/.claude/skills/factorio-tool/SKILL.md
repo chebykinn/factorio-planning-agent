@@ -33,6 +33,13 @@ Annotation hygiene: files in `state/annotations/` are the declarative state; wor
 
 `scan_area` entities include `ghost_name` for ghosts and `amount` for resources.
 
+## The world syncs itself into your files — read them, trust them, organize them
+
+Every in-game change (builds, removals, rotations — by the player, bots, or other chats) is automatically filed within seconds:
+- If the changed entity matches an entry in ANY state file, THAT file is updated in place (a removal drops the entry and appends to its `sync_log`; a rotation updates `direction`). Reality wins — your file always reflects what exists.
+- Unclaimed changes accumulate in `state/world/region_X_Y.json` mirrors (64-tile regions). Adopt them: move entries into your construction files, rename, reorganize — the sync follows entries wherever they live.
+Consequences: you rarely need to re-scan to refresh a file (scan for NEW detail, not for drift); check your file's `sync_log` at turn start to see what changed under you; files can change between your reads — re-read before large edits, and if two chats keep colliding on one file, split it into modules or ask the player to untangle ownership.
+
 ## Persistent state files — don't reconstruct the factory every turn
 
 Your working directory persists across turns and sessions. Keep `state/<construction>.json` (or `.md`) for everything you build: entity list with names/coordinates/directions, the throughput math, design decisions, TODOs. The layout JSON you pipe into `place_ghosts` is exactly this record — save it instead of discarding it.
