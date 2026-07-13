@@ -4,8 +4,24 @@
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
-FACTORIO_BIN="${FACTORIO_BIN:-/Applications/factorio.app/Contents/MacOS/factorio}"
 SRV="$ROOT/server-data"
+# --- locate the Factorio binary (override with FACTORIO_BIN)
+if [ -z "${FACTORIO_BIN:-}" ]; then
+  for c in \
+    "/Applications/factorio.app/Contents/MacOS/factorio" \
+    "$HOME/factorio/bin/x64/factorio" \
+    "$HOME/.steam/steam/steamapps/common/Factorio/bin/x64/factorio" \
+    "$HOME/.local/share/Steam/steamapps/common/Factorio/bin/x64/factorio"; do
+    if [ -x "$c" ]; then FACTORIO_BIN="$c"; break; fi
+  done
+  FACTORIO_BIN="${FACTORIO_BIN:-$(command -v factorio || true)}"
+fi
+# game data dir relative to the binary differs per platform layout
+case "$FACTORIO_BIN" in
+  *"Contents/MacOS/factorio") READ_DATA='__PATH__executable__/../data' ;;
+  *) READ_DATA='__PATH__executable__/../../data' ;;
+esac
+
 GAME_PORT="${GAME_PORT:-34197}"
 RCON_PORT="${RCON_PORT:-27015}"
 RCON_PASS="${RCON_PASS:-caludeagent}"
@@ -14,7 +30,7 @@ mkdir -p "$SRV/mods" "$SRV/saves"
 
 cat > "$SRV/config.ini" <<EOF
 [path]
-read-data=__PATH__executable__/../data
+read-data=$READ_DATA
 write-data=$SRV
 EOF
 

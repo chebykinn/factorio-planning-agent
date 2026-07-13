@@ -25,6 +25,7 @@ import {
   type UserDialogResult,
 } from "@anthropic-ai/claude-agent-sdk";
 import { Rcon, luaString } from "./rcon.ts";
+import { analyzeLanes, worldLaneWarnings, type LayoutEntry } from "./lanes.ts";
 
 const HOST = process.env.RCON_HOST ?? "127.0.0.1";
 const PORT = Number(process.env.RCON_PORT ?? 27015);
@@ -928,8 +929,15 @@ function syncChangesToFiles(changes: WorldChange[]): void {
       } else if (ch.a === "rotate") {
         for (const e of ownerData[key]) if (entryMatches(e, ch)) e.direction = ch.d;
         ownerData.sync_log = [...(ownerData.sync_log ?? []), `rotated ${ch.n} at (${ch.x},${ch.y}) to ${ch.d} by ${ch.by} tick ${ch.t}`].slice(-20);
+      } else if (ch.a === "add" && !ch.g) {
+        // a planned entry materialized as a real entity: record build progress
+        for (const e of ownerData[key]) if (entryMatches(e, ch)) (e as any).built = true;
       }
-      // adds matching an entry = the plan materializing; the file is already correct
+      if (key === "ghosts") {
+        const total = ownerData.ghosts.length;
+        const done = ownerData.ghosts.filter((e: any) => e.built).length;
+        ownerData.progress = `${done}/${total} built`;
+      }
     } else if (!ch.g) {
       // unclaimed real entity: mirror into its region file
       const p = regionFile(ch);
@@ -1032,6 +1040,20 @@ async function autoApply(p: string, rel: string): Promise<void> {
       const args = { ...data, construction: base };
       delete args.verify;
       const res = await gameTool("place_ghosts", args);
+      // lane analysis: junction fills + declared-intent + live upstream flow
+      try {
+        const la = analyzeLanes(data.ghosts as LayoutEntry[]);
+        const ww = await worldLaneWarnings(la.junctions, data.ghosts, async (x, y) => {
+          const scan = await gameTool("scan_area", { x, y, radius: 0.6, types: ["transport-belt"], include_contents: true, limit: 1 });
+          const ent = scan?.entities?.[0];
+          if (!ent?.lanes) return null;
+          return { left: ent.lanes[1], right: ent.lanes[2] };
+        });
+        const all = [...la.warnings, ...ww];
+        if (all.length) (res as any).lane_warnings = all;
+      } catch (err) {
+        console.error("[verify] lane analysis failed:", String(err).slice(0, 120));
+      }
       data.verify = { ...res, verified_at: new Date().toISOString() };
       if (res && !res.error && typeof res.tick === "number") data.as_of_tick = res.tick;
       selfWrite(p, data);

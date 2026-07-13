@@ -1,97 +1,153 @@
 # factorio-claude-agent
 
-Chat with a Claude agent from inside Factorio. The agent plans builds by
-placing **ghost entities** (blueprint outlines you or your bots build later).
-Full agent-SDK feature support in the in-game UI: streamed responses, tool
-activity, interactive AskUserQuestion forms, and per-tool permission prompts
-(Allow / Always / Deny).
+Chat with Claude agents from inside Factorio. Agents plan builds as **ghost
+entities**, reason about throughput, rails, fluids and belt lanes, point at
+things with in-world annotations — and everything they know or plan lives in
+**declarative state files** that stay in sync with the game world in both
+directions, automatically.
+
+MIT licensed. macOS and Linux.
+
+## Architecture
 
 ```
-┌────────────┐  RCON (poll/push/tool)  ┌───────────────┐  claude-agent-sdk  ┌────────┐
-│  Factorio   │◄───────────────────────►│  agent daemon │◄──────────────────►│ Claude │
-│  server+mod │                         │  (bun)        │                    └────────┘
-└─────▲──────┘                          └───────────────┘
-      │ multiplayer
-┌─────┴──────┐
-│   client   │  ← you, chatting via the mod GUI
-└────────────┘
+            ┌───────────────────────────── game client (your normal profile, isolated mods)
+            │ multiplayer
+┌───────────▼───────────┐   RCON (poll / push / tool)   ┌──────────────────────────────┐
+│  Factorio dedicated   │◄──────────────────────────────►│        agent daemon (bun)     │
+│  server + mod (Lua)   │                                │                               │
+│  · chat GUI, multi-   │                                │  · one Claude Agent SDK       │
+│    chat, forms,       │                                │    session per chat (resumed  │
+│    status bars        │                                │    across restarts)           │
+│  · world tools        │                                │  · state watcher: file edits  │
+│  · change journal     │                                │    auto-apply + verify        │
+│  · staleness cells    │                                │  · world→file sync (journal)  │
+│  · annotations        │                                │  · lane analyzer, watchdogs,  │
+└───────────────────────┘                                │    idle reaper                │
+                                                         └───────────┬──────────────────┘
+                                                                     │ spawns, cwd =
+                                                         ┌───────────▼──────────────────┐
+                                                         │  agent-workspace/             │
+                                                         │  · factorio-tool CLI          │
+                                                         │  · .claude/skills (docs the   │
+                                                         │    agent reads at start)      │
+                                                         │  · lib/rails.js (engine-      │
+                                                         │    derived rail router)       │
+                                                         │  · state/  ← THE source of    │
+                                                         │    truth for plans & factory  │
+                                                         └──────────────────────────────┘
 ```
+
+**The core idea: files are the interface.**
+
+- A construction is a JSON file in `agent-workspace/state/`: metadata,
+  `as_of_tick`, and a `ghosts` array (with per-belt lane intents, machine
+  recipes, train schedules, stop names). **Saving the file deploys it**: the
+  daemon watches `state/`, applies changes within seconds, and writes the full
+  result back into the file as a `verify` field — placements, failures with
+  reasons, removals, lane warnings, staleness refusals.
+- **The world syncs back into the files** continuously: the mod journals every
+  build/removal/rotation (player, bots, any chat) and the daemon files each
+  change into whichever state file claims that entity (build progress counters,
+  removal sync-logs, rotation updates) or into `state/world/region_X_Y.json`
+  mirrors for unclaimed territory.
+- **Staleness is enforced**: layouts declare the tick of the scan they were
+  planned against; if the target area changed since (16-tile dirty-cell
+  tracking, ghosts included), the apply is refused with instructions to
+  re-read, update, re-apply.
+- Agents can only **add ghosts, mark, and point**: deconstruction marks are
+  restricted to natural clutter, upgrade marks to researched same-footprint
+  tiers, and everything the player must do by hand is annotated in-world
+  (entity-attached rings + labels that vanish when you do the thing, boundary
+  boxes, map pins) — never bare coordinates.
+
+The in-game mod provides multi-chat (each chat = an independent SDK session
+with persistent memory), streamed responses, AskUserQuestion forms, permission
+prompts, per-chat status bars with elapsed timers, and notification pings when
+an agent finishes or needs input while its window is closed.
+
+The daemon provides: session resume across restarts (transcripts), a stall
+watchdog (hung API streams get interrupted), an idle reaper (sessions stop
+after 5 idle minutes, resume on the next message), API timeouts, reasoning
+effort control, and permission policy (factorio-tool pipelines and
+`/tmp`+workspace writes are pre-approved; anything else prompts in-game).
+
+Agent-facing tooling (`./factorio-tool --help` for the full list):
+observation (`scan_area` with statuses/contents/lanes/fluid segments,
+`get_occupancy` tile grids with reserved-tile marking, `trace_belt`,
+`trace_entity` with fluid ports, `find_entities`, `find_resources` map-wide,
+`get_power`, `get_rates`, `check_train_stop`), planning (`place_ghosts`
+file-based/declarative/idempotent, `lint`), marking (`mark_deconstruction`,
+`mark_upgrade`), pointing (`annotate`, `list_annotations`,
+`clear_annotations`) — all fog-of-war-gated to what the players have charted.
+
+## Install
+
+1. **Factorio 2.0** (full game for the client; the same binary runs the
+   server). Auto-detected at:
+   - macOS: `/Applications/factorio.app`
+   - Linux: `~/factorio/bin/x64/factorio` or the Steam library paths
+   - anything else: `FACTORIO_BIN=/path/to/factorio`
+2. **bun** (runs the daemon and CLI), **node** (layout generation), **jq**
+   (the agents' analysis workhorse), **python3** (used by some scripts).
+3. **Claude Code CLI**, logged in — the Agent SDK uses its credentials.
+
+```sh
+git clone <this repo> && cd factorio-claude-agent
+( cd daemon && bun install )
+```
+
+Optional: put a save at `server-data/saves/starter.zip` to use an existing
+world as the base (`--fresh` resets back to it); otherwise a new world is
+generated. Mod-list enables Space Age + Quality + Elevated Rails by default —
+edit `scripts/enable-mod.mjs` if your save differs.
 
 ## Run
 
 ```sh
-scripts/run.sh            # server + daemon + game client; everything stops when you quit the game
-scripts/run.sh --headless # server + daemon only (Ctrl-C to stop)
-scripts/run.sh --fresh    # regenerate the world
-scripts/reload-mod.sh     # apply mod changes to a running session (see below)
+scripts/run.sh              # server + daemon + game client; quitting the game stops everything
+scripts/run.sh --headless   # server + daemon only (Ctrl-C stops)
+scripts/run.sh --fresh      # reset the world (reseeds from saves/starter.zip if present)
 ```
 
-Requirements: Factorio 2.0 at `/Applications/factorio.app` (override with
-`FACTORIO_BIN`), `bun`, `node`, and a logged-in Claude Code CLI (the SDK uses
-its credentials).
+In game: click the **Claude** button (top-left). Create/rename/delete chats in
+the window header; each chat is an independent agent. Type a request — Enter
+sends (¶ toggles multi-line mode), ■ interrupts. Watch it scan, plan, drop a
+boundary box, and fill the area with ghosts for you or your bots to build.
 
-In game: click the **Claude** button (top-left) to open the chat. Type a
-request like *"plan a smelting column for iron near me"*. The agent inspects
-the world, asks clarifying questions, requests permission before placing or
-removing ghosts, and streams its replies into the chat window.
+Ops (all safe while the game runs):
 
-## Pieces
+```sh
+scripts/start-daemon.sh     # restart just the daemon (sessions resume with memory)
+scripts/reload-mod.sh       # mod changes: sync + bounce server; reconnect in the client
+scripts/rcon-cli.ts         # ad-hoc: bun scripts/rcon-cli.ts '/silent-command rcon.print(game.tick)'
+```
 
-- `mod/claude-agent/` — Factorio mod. Owns the chat GUI and a
-  `remote.call("claude-agent", ...)` interface: `poll` (drain user events),
-  `push` (apply agent events), `tool` (world queries/mutations), plus
-  `say`/`enqueue`/`dump_log`/`log_size` debug entrypoints.
-- `daemon/` — bun daemon. One SDK session (streaming input mode); polls the
-  game every 250 ms, batches agent frames back every 150 ms. The session runs
-  in `agent-workspace/` (isolated from the daemon sources) and drives the game
-  through `./factorio-tool`, a CLI (`get_player`, `scan_area`,
-  `find_resources`, `place_ghosts` incl. machine recipes, `remove_ghosts`,
-  `get_recipes`) — so the agent can filter big scans with jq and generate
-  large ghost layouts with scripts instead of pushing everything through
-  context. Usage patterns live in the
-  `agent-workspace/.claude/skills/factorio-tool` skill. `./factorio-tool`
-  pipelines are auto-approved; any other side-effecting tool prompts in-game
-  (Allow / Always / Deny). AskUserQuestion is rendered as an in-game form
-  (boxfs-style deny-with-answer trick).
-- `scripts/run.sh` — creates an isolated server data dir (`server-data/`, own
-  `config.ini` so the server and client don't fight over the user-data lock),
-  syncs the mod into both the server's and client's mod folders, generates the
-  world once, starts server + daemon, launches the client, and tears everything
-  down when the client exits.
-- `scripts/rcon-cli.ts` — ad-hoc RCON commands:
-  `bun scripts/rcon-cli.ts '/silent-command rcon.print(game.tick)'`.
+Daemon knobs (env for `start-daemon.sh` / `run.sh`):
 
-## Iterating on the mod
+| var | default | effect |
+|---|---|---|
+| `AGENT_MODEL` | session default | pin a model, e.g. `claude-sonnet-4-6` for snappier turns |
+| `AGENT_EFFORT` | `medium` | reasoning effort: `low`…`max` |
+| `API_TIMEOUT_MS` | `180000` | hung API streams error out and retry |
+| `STALL_MS` / `SPIN_MS` | `240000`/`300000` | watchdog: silence / thinking-without-progress before interrupt |
+| `IDLE_STOP_MS` | `300000` | idle sessions stop (resume on next message) |
+| `RCON_PORT` / `RCON_PASS` / `GAME_PORT` | `27015`/`caludeagent`/`34197` | networking |
 
-True hot-reload (`game.reload_mods()`) is a documented no-op in multiplayer,
-and a dedicated server is always multiplayer. Instead, `scripts/reload-mod.sh`
-syncs `mod/claude-agent/` into both mod dirs and bounces the **server only**
-(SIGTERM saves first, so the world and chat log persist). The daemon reconnects
-automatically; in the game client just reconnect (Multiplayer → 127.0.0.1) —
-the client re-reads control.lua on join, so it picks up the change without
-restarting the game (no sprite atlas rebuild). Round trip is a few seconds.
+## Development notes
 
-Only control-stage changes work this way. If you add `data.lua` /prototypes or
-touch `info.json`, restart the client too (`scripts/run.sh`). For pure GUI
-iteration, the mod is also reload-safe in single-player, where
-`game.reload_mods()` does work.
-
-Daemon changes are independent of the game: just restart the daemon — on
-connect it pushes a `reset` that clears any stale forms in the chat window.
-
-## Notes
-
-- Factorio replies with exactly one RCON response packet per command (verified
-  up to 100 KB), so the RCON client resolves on the matching packet id.
-- `/silent-command` runs in the level context — mod state is only reachable via
-  `remote.call`.
-- Factorio's Lua is 5.2: no `\u{...}` escapes in mod code.
-- Logs land in `server-data/{server,daemon,client,create}.log`.
-- Clients must have the mod (exact name+version) — Factorio MP is lockstep, so
-  every peer runs the mod script; `run.sh` installs it into `client-data/mods`.
-- Possible future alternative (verified 2026-07-11): a scenario soft-mod needs
-  no client install (the script is embedded in the save and ships with the map
-  download) and can use RCON/`remote` identically. Trade-off: updating code in
-  a persistent world means patching `control.lua` inside the save zip — saves
-  embed the scenario script, and `game.reload_script()`, like
-  `game.reload_mods()`, is a silent no-op on a dedicated (multiplayer) server.
+- Mod iteration: `reload-mod.sh` bounces the server only; clients re-read
+  `control.lua` on rejoin (seconds). Prototype-stage changes (`data.lua`,
+  `info.json`) need a full client restart. Keep the mod version stable across
+  reloads — clients match versions at launch; `init_storage()` runs at every
+  entrypoint instead of relying on version-triggered migrations.
+- Factorio RCON returns exactly one response packet per command (verified to
+  100 KB); commands must be single-line; `/silent-command` runs in the level
+  context so mod state is only reachable via `remote.call`; Factorio Lua is
+  5.2 (no `\u{}` escapes); `game.reload_mods()`/`reload_script()` are silent
+  no-ops on dedicated servers.
+- The rail connection graph in `agent-workspace/lib/rails.js` and the belt
+  lane rules in `daemon/lanes.ts` were derived empirically by probing the
+  engine — regenerate the same way if a game update changes rail geometry.
+- Logs: `server-data/{server,daemon,client,create}.log`; verify failures for
+  malformed JSON land in `agent-workspace/state/_verify.log`.

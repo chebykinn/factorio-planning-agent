@@ -8,11 +8,31 @@
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
-FACTORIO_BIN="${FACTORIO_BIN:-/Applications/factorio.app/Contents/MacOS/factorio}"
-# Both server and client get their own isolated data dirs so they never fight
-# each other (or an already-running game) over the user-data instance lock.
-CLIENT_DATA="$ROOT/client-data"
-SRV="$ROOT/server-data"
+CLIENT_DATA="$ROOT/client-data"   # isolated CLIENT MODS live here
+SRV="$ROOT/server-data"           # fully isolated server data dir
+# --- locate the Factorio binary (override with FACTORIO_BIN)
+if [ -z "${FACTORIO_BIN:-}" ]; then
+  for c in \
+    "/Applications/factorio.app/Contents/MacOS/factorio" \
+    "$HOME/factorio/bin/x64/factorio" \
+    "$HOME/.steam/steam/steamapps/common/Factorio/bin/x64/factorio" \
+    "$HOME/.local/share/Steam/steamapps/common/Factorio/bin/x64/factorio"; do
+    if [ -x "$c" ]; then FACTORIO_BIN="$c"; break; fi
+  done
+  FACTORIO_BIN="${FACTORIO_BIN:-$(command -v factorio || true)}"
+fi
+# game data dir relative to the binary differs per platform layout
+case "$FACTORIO_BIN" in
+  *"Contents/MacOS/factorio") READ_DATA='__PATH__executable__/../data' ;;
+  *) READ_DATA='__PATH__executable__/../../data' ;;
+esac
+
+# the client's settings live in the game's default profile (persist natively)
+if [ "$(uname)" = "Darwin" ]; then
+  PROFILE_DIR="$HOME/Library/Application Support/factorio"
+else
+  PROFILE_DIR="$HOME/.factorio"
+fi
 GAME_PORT="${GAME_PORT:-34197}"
 RCON_PORT="${RCON_PORT:-27015}"
 RCON_PASS="${RCON_PASS:-caludeagent}"
@@ -31,17 +51,11 @@ done
 
 mkdir -p "$SRV/mods" "$SRV/saves" "$CLIENT_DATA/mods"
 
-# --- isolated client data dir (own config.ini; the server's is written by
-# --- start-server.sh). Seed the config only ONCE: the game persists all its
-# --- options (graphics, controls, UI) into this same file on exit, so
-# --- rewriting it every launch would wipe the player's settings.
-if [ ! -f "$CLIENT_DATA/config.ini" ]; then
-  cat > "$CLIENT_DATA/config.ini" <<EOF
-[path]
-read-data=__PATH__executable__/../data
-write-data=$CLIENT_DATA
-EOF
-fi
+# --- client uses the game's DEFAULT profile (~/Library/Application Support/
+# --- factorio) so graphics/control settings persist natively — Factorio never
+# --- writes back to a --config file, so the old isolated-config approach
+# --- silently reset settings every launch. Only MODS stay isolated via
+# --- --mod-directory.
 
 # --- sync the mod into the server and client mod dirs
 VER="$(node -e 'console.log(JSON.parse(require("fs").readFileSync(process.argv[1],"utf8")).version)' "$ROOT/mod/$MODNAME/info.json")"
@@ -53,7 +67,8 @@ for M in "$SRV/mods" "$CLIENT_DATA/mods"; do
 done
 
 # --- client username (needed to join even unverified servers)
-PD="$CLIENT_DATA/player-data.json"
+PD="$PROFILE_DIR/player-data.json"
+mkdir -p "$PROFILE_DIR"
 if [ ! -f "$PD" ]; then
   printf '{ "service-username": "%s" }\n' "${FACTORIO_USERNAME:-${USER:-player}}" > "$PD"
 fi
@@ -96,6 +111,6 @@ fi
 
 # --- run the client in the foreground; teardown happens when it exits
 echo "launching client…"
-"$FACTORIO_BIN" --config "$CLIENT_DATA/config.ini" --mod-directory "$CLIENT_DATA/mods" \
+"$FACTORIO_BIN" --mod-directory "$CLIENT_DATA/mods" \
   --mp-connect "127.0.0.1:$GAME_PORT" > "$SRV/client.log" 2>&1 || true
 echo "client exited."

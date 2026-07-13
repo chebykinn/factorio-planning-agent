@@ -11,6 +11,7 @@
 // Connects to the local dev server over RCON (RCON_HOST/RCON_PORT/RCON_PASS).
 
 import { readFileSync, writeFileSync } from "node:fs";
+import { analyzeLanes } from "./lanes.ts";
 import { Rcon, luaString } from "./rcon.ts";
 
 const HOST = process.env.RCON_HOST ?? "127.0.0.1";
@@ -224,7 +225,12 @@ if (tool === "lint") {
           failures++;
         } else {
           const wr = Array.isArray(parsed?.would_remove) ? ` would_remove=${parsed.would_remove.length}` : "";
-          console.log(`OK   ${t} (${data.ghosts.length} entries${wr})`);
+          const lanes = analyzeLanes(data.ghosts);
+          if (lanes.warnings.length) {
+            console.log(`WARN ${t}: ${lanes.warnings.join(" | ").slice(0, 300)}`);
+          } else {
+            console.log(`OK   ${t} (${data.ghosts.length} entries${wr})`);
+          }
         }
       } else {
         console.log(`OK?  ${t} (schema ok; game offline, dry-run skipped)`);

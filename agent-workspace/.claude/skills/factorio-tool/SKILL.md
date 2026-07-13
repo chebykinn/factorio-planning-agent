@@ -36,7 +36,7 @@ Annotation hygiene: files in `state/annotations/` are the declarative state; wor
 ## The world syncs itself into your files — read them, trust them, organize them
 
 Every in-game change (builds, removals, rotations — by the player, bots, or other chats) is automatically filed within seconds:
-- If the changed entity matches an entry in ANY state file, THAT file is updated in place (a removal drops the entry and appends to its `sync_log`; a rotation updates `direction`). Reality wins — your file always reflects what exists.
+- If the changed entity matches an entry in ANY state file, THAT file is updated in place: a removal drops the entry (+ `sync_log`), a rotation updates `direction`, and a BUILD stamps the entry `built: true` and refreshes the file-level `progress` counter ("17/24 built") — read progress from the file, never by re-applying.
 - Unclaimed changes accumulate in `state/world/region_X_Y.json` mirrors (64-tile regions). Adopt them: move entries into your construction files, rename, reorganize — the sync follows entries wherever they live.
 Consequences: you rarely need to re-scan to refresh a file (scan for NEW detail, not for drift); check your file's `sync_log` at turn start to see what changed under you; files can change between your reads — re-read before large edits, and if two chats keep colliding on one file, split it into modules or ask the player to untangle ownership.
 
@@ -120,6 +120,14 @@ g.push({ name: "assembling-machine-1", x: 10.5, y: 26.5, recipe: "iron-gear-whee
 console.log(JSON.stringify({ ghosts: g }));
 ' | ./factorio-tool place_ghosts -
 ```
+
+## Belt lanes are part of the plan — declare them, the verifier checks them
+
+Belt entries in construction files take a lane intent: `"lanes": {"left": "iron-ore", "right": "coal"}` (left/right relative to travel). Physics, verified in-game: a SIDE-LOAD fills the lane on the side it enters from (west entry into a north belt -> left lane); an INSERTER drops on the FAR lane (opposite its own side). Every auto-apply/lint runs the lane analyzer and reports in `verify.lane_warnings`:
+- LANE CONTENTION: two sources feeding one lane of the same belt run — downstream merges get blocked by upstream flow (the mistake you keep making).
+- LANE INTENT MISMATCH: a junction fills a lane whose declared item differs from what the source carries.
+- LANE OCCUPIED UPSTREAM: the live world already flows items on the lane your junction fills.
+Plan lanes explicitly BEFORE routing: decide which lane carries what, declare it on the entries, and treat any lane warning as a design error to fix in the file.
 
 ## Fluids — observe, don't guess
 
