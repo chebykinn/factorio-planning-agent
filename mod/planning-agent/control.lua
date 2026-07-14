@@ -1,4 +1,4 @@
--- Claude Agent mod: in-game chat UI driven by an external agent daemon over RCON.
+-- Planning Agent mod: in-game chat UI driven by an external agent daemon over RCON.
 --
 -- The daemon polls `remote.call("planning-agent", "poll")` for user events (chat
 -- input, question/permission answers, interrupts) and pushes agent events back
@@ -540,7 +540,7 @@ local function build_ui(player)
 
   local titlebar = frame.add { type = "flow", direction = "horizontal" }
   titlebar.drag_target = frame
-  local title = titlebar.add { type = "label", caption = "Claude Agent", style = "frame_title" }
+  local title = titlebar.add { type = "label", caption = "Planning Agent", style = "frame_title" }
   title.drag_target = frame
   local drag = titlebar.add { type = "empty-widget", style = "draggable_space_header" }
   drag.style.horizontally_stretchable = true
@@ -2594,7 +2594,7 @@ script.on_event(defines.events.on_player_created, function(event)
   local player = game.get_player(event.player_index)
   if player then
     ensure_button(player)
-    player.print("[Claude Agent] Click the [color=orange]Claude[/color] button (top-left) to chat with the build-planning agent.")
+    player.print("[Planning Agent] Click the [color=orange]Claude[/color] button (top-left) to chat with the build-planning agent.")
   end
 end)
 

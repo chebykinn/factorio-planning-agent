@@ -8,6 +8,22 @@ directions, automatically.
 
 MIT licensed. macOS and Linux.
 
+<p align="center"><img src="mod/planning-agent/thumbnail.png" alt="Planning Agent mod thumbnail" width="144"></p>
+
+## Screenshots
+
+Streaming chat with an agent, in game:
+
+![In-game chat UI](screenshots/chat-ui.jpg)
+
+Agents mark and explain plans with in-world annotations instead of editing your factory:
+
+![In-world annotations](screenshots/annotations.jpg)
+
+When a decision is yours to make, the agent asks with a form:
+
+![Agent asking a question](screenshots/asking-questions.jpg)
+
 ## Architecture
 
 ```

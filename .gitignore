@@ -4,3 +4,5 @@ client-data/
 *.log
 agent-workspace/state/*
 !agent-workspace/state/README.md
+screenshots/originals/
+.DS_Store
