@@ -36,7 +36,7 @@ EOF
 
 cat > "$SRV/server-settings.json" <<'EOF'
 {
-  "name": "claude-agent dev",
+  "name": "planning-agent dev",
   "description": "Local dev server for the Claude agent mod",
   "visibility": { "public": false, "lan": true },
   "require_user_verification": false,

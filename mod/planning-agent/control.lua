@@ -1,9 +1,9 @@
 -- Claude Agent mod: in-game chat UI driven by an external agent daemon over RCON.
 --
--- The daemon polls `remote.call("claude-agent", "poll")` for user events (chat
+-- The daemon polls `remote.call("planning-agent", "poll")` for user events (chat
 -- input, question/permission answers, interrupts) and pushes agent events back
--- via `remote.call("claude-agent", "push", json)`. World actions (ghost
--- placement etc.) go through `remote.call("claude-agent", "tool", json)`.
+-- via `remote.call("planning-agent", "push", json)`. World actions (ghost
+-- placement etc.) go through `remote.call("planning-agent", "tool", json)`.
 --
 -- Multiple chats: storage.chats[id] each hold an append-only log and their own
 -- agent state; every protocol event carries a `chat` id and the daemon runs
@@ -1787,7 +1787,7 @@ function TOOLS.clear_annotations(args)
     return n
   end
   if args.all then
-    rendering.clear("claude-agent")
+    rendering.clear("planning-agent")
     storage.annotations = {}
     storage.note_rects = {}
     local pins = 0
@@ -2209,11 +2209,11 @@ end
 
 -- Re-registering after game.reload_mods() would error; drop the old interface
 -- first so the mod is hot-reloadable during development.
-if remote.interfaces["claude-agent"] then
-  remote.remove_interface("claude-agent")
+if remote.interfaces["planning-agent"] then
+  remote.remove_interface("planning-agent")
 end
 
-remote.add_interface("claude-agent", {
+remote.add_interface("planning-agent", {
   -- daemon polls user events; drains the outbox
   poll = function()
     init_storage()
@@ -2229,7 +2229,7 @@ remote.add_interface("claude-agent", {
     if data and data.events then
       for _, ev in ipairs(data.events) do
         local ok, err = pcall(apply_event, ev)
-        if not ok then log("[claude-agent] push error: " .. tostring(err)) end
+        if not ok then log("[planning-agent] push error: " .. tostring(err)) end
       end
     end
   end,
@@ -2266,6 +2266,40 @@ remote.add_interface("claude-agent", {
     local out = storage.change_journal or {}
     storage.change_journal = {}
     rcon.print(helpers.table_to_json({ changes = out }))
+  end,
+  -- mod-rename migration: chat registry + tombstones travel as JSON; chat logs
+  -- rebuild from SDK transcripts, constructions/annotations re-apply from files.
+  export_state = function()
+    local names = {}
+    for _, cid in ipairs(storage.chat_order) do
+      names[cid] = storage.chats[cid].name
+    end
+    rcon.print(helpers.table_to_json({
+      chat_order = storage.chat_order,
+      chat_names = names,
+      next_chat_id = storage.next_chat_id or 0,
+      deleted_chats = storage.deleted_chats or {},
+    }))
+  end,
+  import_state = function(json)
+    init_storage()
+    local st = helpers.json_to_table(json)
+    if not st then rcon.print('{"error":"bad json"}') return end
+    for _, cid in ipairs(st.chat_order or {}) do
+      local chat = ensure_chat(cid)
+      chat.name = (st.chat_names or {})[cid] or chat.name
+    end
+    -- drop the auto-created "Chat 1" if the imported registry doesn't have it
+    if storage.chats["1"] and not (st.chat_names or {})["1"] then
+      storage.chats["1"] = nil
+      for i, cid in ipairs(storage.chat_order) do
+        if cid == "1" then table.remove(storage.chat_order, i) break end
+      end
+    end
+    storage.next_chat_id = math.max(storage.next_chat_id or 0, tonumber(st.next_chat_id) or 0)
+    storage.deleted_chats = st.deleted_chats or {}
+    if update_chat_selectors then update_chat_selectors() end
+    rcon.print(helpers.table_to_json({ imported = #(st.chat_order or {}) }))
   end,
   log_size = function()
     local chats = {}
@@ -2518,7 +2552,7 @@ local function apply_schedule_tags(event)
     ent.train.schedule = { current = 1, records = records }
     if sched.automatic ~= false then ent.train.manual_mode = false end
   end)
-  if not ok then log("[claude-agent] schedule apply failed: " .. tostring(err)) end
+  if not ok then log("[planning-agent] schedule apply failed: " .. tostring(err)) end
 end
 
 local BUILD_SOURCES = {

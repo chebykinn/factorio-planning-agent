@@ -3,9 +3,9 @@
 // Bridges a running Factorio server (over RCON) and Claude Agent SDK sessions
 // (one per in-game chat, created lazily on first input; every protocol event
 // carries a `chat` id). The in-game mod owns the chat UI; this daemon:
-//   - polls `remote.call("claude-agent", "poll")` for user events
+//   - polls `remote.call("planning-agent", "poll")` for user events
 //     (chat input, question/permission answers, interrupts)
-//   - pushes agent events back via `remote.call("claude-agent", "push", json)`
+//   - pushes agent events back via `remote.call("planning-agent", "push", json)`
 //     (streamed text deltas, tool activity, questions, permission requests)
 // The agent reaches the world itself through the ./factorio-tool CLI in
 // agent-workspace/ (each call round-trips through RCON).
@@ -311,7 +311,7 @@ async function flushFrames(): Promise<void> {
   const send = async () => {
     if (!batch.length) return;
     const json = JSON.stringify({ events: batch });
-    await rcon.exec(`/silent-command remote.call("claude-agent","push",${luaString(json)})`);
+    await rcon.exec(`/silent-command remote.call("planning-agent","push",${luaString(json)})`);
     batch = [];
     size = 0;
   };
@@ -788,7 +788,7 @@ async function pollOnce(): Promise<void> {
   if (polling || !connected) return;
   polling = true;
   try {
-    const res = await rcon.exec('/silent-command remote.call("claude-agent","poll")');
+    const res = await rcon.exec('/silent-command remote.call("planning-agent","poll")');
     const data = JSON.parse(res.trim() || "{}") as { events?: GameEvent[] };
     if (Array.isArray(data.events)) for (const ev of data.events) handleGameEvent(ev);
   } catch (err) {
@@ -980,7 +980,7 @@ function selfWrite(p: string, data: any): void {
 
 async function gameTool(name: string, args: unknown): Promise<any> {
   const json = JSON.stringify({ name, args });
-  const res = await rcon.exec(`/silent-command remote.call("claude-agent","tool",${luaString(json)})`);
+  const res = await rcon.exec(`/silent-command remote.call("planning-agent","tool",${luaString(json)})`);
   try {
     return JSON.parse(res.trim());
   } catch {
@@ -1071,7 +1071,7 @@ async function drainWorldChanges(): Promise<void> {
   if (draining || !connected) return;
   draining = true;
   try {
-    const res = await rcon.exec('/silent-command remote.call("claude-agent","drain_changes")');
+    const res = await rcon.exec('/silent-command remote.call("planning-agent","drain_changes")');
     const data = JSON.parse(res.trim() || "{}") as { changes?: WorldChange[] };
     if (Array.isArray(data.changes) && data.changes.length) {
       syncChangesToFiles(data.changes);

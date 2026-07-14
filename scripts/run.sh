@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Start a local Factorio server with the claude-agent mod, the agent daemon,
+# Start a local Factorio server with the planning-agent mod, the agent daemon,
 # and the game client. Tears the server + daemon down when the client exits.
 #
 #   scripts/run.sh              normal run
@@ -36,7 +36,7 @@ fi
 GAME_PORT="${GAME_PORT:-34197}"
 RCON_PORT="${RCON_PORT:-27015}"
 RCON_PASS="${RCON_PASS:-caludeagent}"
-MODNAME="claude-agent"
+MODNAME="planning-agent"
 
 HEADLESS=0
 FRESH=0

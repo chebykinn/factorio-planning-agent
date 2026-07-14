@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Apply mod changes to a RUNNING dev session without restarting the game client:
-# sync mod/claude-agent into the server + client mod dirs, then bounce the
+# sync mod/planning-agent into the server + client mod dirs, then bounce the
 # server (SIGTERM makes it save first, so world + chat log persist). The agent
 # daemon reconnects on its own; in the game client just hit "Reconnect" /
 # rejoin 127.0.0.1 when the connection-lost dialog appears.
@@ -10,7 +10,7 @@
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
-MODNAME="claude-agent"
+MODNAME="planning-agent"
 SRV="$ROOT/server-data"
 
 # NOTE: the version must stay stable across reloads — clients load mod versions

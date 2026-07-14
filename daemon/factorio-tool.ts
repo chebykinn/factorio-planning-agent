@@ -214,7 +214,7 @@ if (tool === "lint") {
       }
       if (gameOk) {
         const args = { ...data, dry_run: true, construction: undefined, verify: undefined };
-        const res = await rc.exec(`/silent-command remote.call("claude-agent","tool",${luaString(JSON.stringify({ name: "place_ghosts", args }))})`);
+        const res = await rc.exec(`/silent-command remote.call("planning-agent","tool",${luaString(JSON.stringify({ name: "place_ghosts", args }))})`);
         let parsed: any = null;
         try { parsed = JSON.parse(res.trim()); } catch { /* ignore */ }
         if (parsed?.error) {
@@ -330,7 +330,7 @@ if (args && typeof args === "object") {
 }
 
 const json = JSON.stringify({ name: tool, args });
-const res = await rcon.exec(`/silent-command remote.call("claude-agent","tool",${luaString(json)})`);
+const res = await rcon.exec(`/silent-command remote.call("planning-agent","tool",${luaString(json)})`);
 rcon.close();
 
 const out = res.trim();

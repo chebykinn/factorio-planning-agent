@@ -1,4 +1,4 @@
-# factorio-claude-agent
+# factorio-planning-agent
 
 Chat with Claude agents from inside Factorio. Agents plan builds as **ghost
 entities**, reason about throughput, rails, fluids and belt lanes, point at
@@ -93,7 +93,7 @@ file-based/declarative/idempotent, `lint`), marking (`mark_deconstruction`,
 3. **Claude Code CLI**, logged in — the Agent SDK uses its credentials.
 
 ```sh
-git clone <this repo> && cd factorio-claude-agent
+git clone <this repo> && cd factorio-planning-agent
 ( cd daemon && bun install )
 ```
 
